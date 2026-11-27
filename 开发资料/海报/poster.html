@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>黑色打字猫 v8.7 功能汇总</title>
+<style>
+  :root{
+    --bg0:#121217;
+    --bg1:#1a1a22;
+    --card:#21212b;
+    --card2:#272732;
+    --line:rgba(255,255,255,.08);
+    --ink:#f4f4ef;
+    --sub:#a9a9b4;
+    --lime:#c6d94e;
+    --lime2:#d4f044;
+    --rose:#c07080;
+    --gold:#e8b84b;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{
+    width:1080px;
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;
+    color:var(--ink);
+    background:var(--bg0);
+    -webkit-font-smoothing:antialiased;
+  }
+  .poster{
+    width:1080px;
+    padding:64px 56px 48px;
+    background:
+      radial-gradient(900px 520px at 78% -8%, rgba(198,217,78,.16), transparent 60%),
+      radial-gradient(760px 520px at 8% 4%, rgba(192,112,128,.16), transparent 60%),
+      linear-gradient(180deg,var(--bg1),var(--bg0) 46%);
+    position:relative;
+    overflow:hidden;
+  }
+  /* ---------- header ---------- */
+  .toprow{display:flex;align-items:center;justify-content:space-between;}
+  .ver{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:22px;font-weight:700;letter-spacing:1px;
+    color:#14140f;
+    background:linear-gradient(135deg,var(--lime2),var(--lime));
+    padding:9px 20px;border-radius:999px;
+    box-shadow:0 6px 20px rgba(198,217,78,.28);
+  }
+  .author{
+    font-size:21px;color:var(--sub);
+    display:flex;align-items:center;gap:10px;
+  }
+  .author b{color:var(--ink);font-weight:700;letter-spacing:1px;}
+  .author .dot{width:8px;height:8px;border-radius:50%;background:var(--rose);}
+  h1{
+    margin-top:26px;
+    font-size:96px;font-weight:900;letter-spacing:2px;line-height:1.04;
+  }
+  h1 .accent{
+    background:linear-gradient(120deg,var(--lime2),var(--lime) 55%,var(--gold));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .slogan{
+    margin-top:18px;font-size:30px;color:var(--sub);font-weight:400;letter-spacing:1px;
+  }
+  .pills{margin-top:24px;display:flex;gap:14px;flex-wrap:wrap;}
+  .pill{
+    font-size:21px;color:var(--ink);
+    border:1px solid var(--line);background:rgba(255,255,255,.04);
+    padding:8px 18px;border-radius:999px;
+  }
+  .pill.hot{color:var(--lime2);border-color:rgba(198,217,78,.4);background:rgba(198,217,78,.1);}
+  /* ---------- cats ---------- */
+  .cats{
+    margin-top:40px;
+    display:flex;justify-content:center;align-items:flex-end;gap:24px;
+    background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
+    border:1px solid var(--line);border-radius:28px;
+    padding:30px 30px 0;
+  }
+  .cat{flex:1;text-align:center;}
+  .cat img{width:100%;height:340px;object-fit:contain;display:block;}
+  .cat .name{
+    margin-top:6px;display:inline-flex;align-items:center;gap:10px;
+    font-size:26px;font-weight:700;padding:10px 26px;border-radius:14px;
+    background:var(--card2);border:1px solid var(--line);
+  }
+  .cat .name .tag{font-size:18px;font-weight:500;color:var(--sub);}
+  .cat .name .eye{width:12px;height:12px;border-radius:50%;background:var(--lime);}
+  /* ---------- section title ---------- */
+  .sec-title{
+    margin:48px 0 24px;display:flex;align-items:center;gap:16px;
+    font-size:34px;font-weight:800;letter-spacing:2px;
+  }
+  .sec-title::before{
+    content:"";width:10px;height:34px;border-radius:6px;
+    background:linear-gradient(180deg,var(--lime2),var(--lime));
+  }
+  .sec-title .en{font-size:20px;font-weight:600;color:var(--sub);letter-spacing:2px;}
+  /* ---------- feature grid ---------- */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+  .feat{
+    background:linear-gradient(160deg,var(--card),var(--card2));
+    border:1px solid var(--line);border-radius:22px;
+    padding:26px 26px 24px;
+    display:flex;gap:20px;align-items:flex-start;
+    position:relative;
+  }
+  .feat.hot{
+    border-color:rgba(198,217,78,.45);
+    background:linear-gradient(160deg,#262a20,#23261c);
+    box-shadow:0 10px 30px rgba(198,217,78,.12);
+  }
+  .feat .ico{
+    flex:0 0 64px;width:64px;height:64px;border-radius:16px;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(198,217,78,.12);
+    border:1px solid rgba(198,217,78,.22);
+    color:var(--lime2);
+  }
+  .feat.rose .ico{background:rgba(192,112,128,.14);border-color:rgba(192,112,128,.3);color:#e08b9a;}
+  .feat.gold .ico{background:rgba(232,184,75,.14);border-color:rgba(232,184,75,.3);color:var(--gold);}
+  .feat .txt h3{font-size:27px;font-weight:800;letter-spacing:1px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .feat .txt h3 .new{
+    font-size:15px;font-weight:700;color:#14140f;
+    background:var(--lime2);padding:2px 9px;border-radius:7px;letter-spacing:0;
+  }
+  .feat .txt p{margin-top:8px;font-size:20px;line-height:1.5;color:var(--sub);}
+  /* ---------- footer ---------- */
+  .footer{
+    margin-top:44px;
+    border:1px solid var(--line);border-radius:24px;
+    background:rgba(255,255,255,.04);
+    padding:28px 32px;
+  }
+  .fgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;}
+  .fitem{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;}
+  .fitem .fi{width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;color:var(--lime2);}
+  .fitem span{font-size:20px;color:var(--ink);font-weight:600;}
+  .fitem small{font-size:16px;color:var(--sub);line-height:1.4;}
+  .copyright{
+    margin-top:28px;padding-top:22px;border-top:1px solid var(--line);
+    display:flex;justify-content:space-between;align-items:center;
+    font-size:19px;color:var(--sub);
+  }
+  .copyright b{color:var(--ink);letter-spacing:1px;}
+</style>
+</head>
+<body>
+<div class="poster">
+
+  <div class="toprow">
+    <span class="ver">● v8.7 最新版</span>
+    <span class="author"><span class="dot"></span>软件作者 <b>XIAO-WU</b></span>
+  </div>
+
+  <h1>黑色<span class="accent">打字猫</span></h1>
+  <div class="slogan">一只会陪你打字、还能跟你聊天的桌面黑猫</div>
+  <div class="pills">
+    <span class="pill">主角 · 柒嘿</span>
+    <span class="pill">免安装 · 双击即玩</span>
+    <span class="pill">Win10 / Win11</span>
+    <span class="pill hot">★ 新增 AI 智能问答</span>
+  </div>
+
+  <div class="cats">
+    <div class="cat">
+      <img src="qihei.png" alt="柒嘿">
+      <div class="name"><span class="eye"></span>柒嘿<span class="tag">默认 · 办公椅工牌</span></div>
+    </div>
+    <div class="cat">
+      <img src="kuro.png" alt="呆猫">
+      <div class="name"><span class="eye"></span>呆猫<span class="tag">kuro · 圆胖</span></div>
+    </div>
+  </div>
+
+  <div class="sec-title">核心功能 <span class="en">FEATURES</span></div>
+  <div class="grid">
+
+    <div class="feat hot">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 1 1 18-4z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M9 15c1 1 2 1.4 3 1.4s2-.4 3-1.4"/></svg>
+      </div>
+      <div class="txt"><h3>AI 智能问答 <span class="new">v8.x</span></h3><p>菜单顶部问答框直接对话，支持关闭 / 本地离线 / 云端大模型三模式；兼容 DeepSeek、豆包、OpenAI、通义、智谱、Moonshot 等 OpenAI 接口。</p></div>
+    </div>
+
+    <div class="feat gold">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v2.5"/></svg>
+      </div>
+      <div class="txt"><h3>密钥加密持久化 <span class="new">v8.7 新</span></h3><p>API 密钥经 Windows DPAPI 按当前用户加密存储，重启自动恢复、不写明文；换电脑或换用户无法解密，对话内容不落地。</p></div>
+    </div>
+
+    <div class="feat">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+      </div>
+      <div class="txt"><h3>真实打字陪伴</h3><p>你打字它跟着敲，键盘按真实布局绘制、按键橙色高亮，左右爪分工，键帽气泡从对应键位飞起。</p></div>
+    </div>
+
+    <div class="feat rose">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14s1.2 1.6 3.5 1.6 3.5-1.6 3.5-1.6"/><path d="M9 9h.01M15 9h.01"/></svg>
+      </div>
+      <div class="txt"><h3>情绪模块 <span class="new">v8 新</span></h3><p>内置愉悦、愤怒、悲伤、恐惧、惊讶、平静六种情绪，随机自然轮动，只靠眼神表达，不打扰你的工作。</p></div>
+    </div>
+
+    <div class="feat">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-5 10-5 10 5 10 5-3.5 5-10 5-10-5-10-5z"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <div class="txt"><h3>瞳孔交互 <span class="new">v8 新</span></h3><p>瞳孔随键盘敲击、鼠标移动实时缩放并跟随，叠加情绪变化，眼神灵动有反应，像真的在看你操作。</p></div>
+    </div>
+
+    <div class="feat rose">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/><path d="M2 18l20 0" opacity="0"/></svg>
+      </div>
+      <div class="txt"><h3>键盘皮肤 · RGB <span class="new">v8 新</span></h3><p>四套键盘皮肤随心切换，含 RGB 流光效果；戴上耳机听歌时，内耳也会随节奏亮起 RGB 灯光。</p></div>
+    </div>
+
+    <div class="feat rose">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l1-3h2l1.2 2.4A9 9 0 0 1 12 6a9 9 0 0 1 3.8.8L17 4h2l1 3"/><path d="M4 7c-1.2 2-1.6 4.3-1 7 .7 3 3.4 6 9 6s8.3-3 9-6c.6-2.7.2-5-1-7"/><path d="M9 12h.01M15 12h.01M9.5 15.5c.8.7 1.6 1 2.5 1s1.7-.3 2.5-1"/></svg>
+      </div>
+      <div class="txt"><h3>灵动表情动作</h3><p>眨眼、甩尾、眼神跟随光标；连续打字会烦躁皱眉，摸头眯眼脸红爱心，困倦时闭眼点头飘 Zzz。</p></div>
+    </div>
+
+    <div class="feat">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 1 9 9c0 1.7-1.3 3-3 3h-2a2 2 0 0 0-2 2c0 1.1.9 2 2 2 .3 0 .6-.1.9-.2"/><path d="M12 3a9 9 0 0 0-9 9"/><circle cx="7.5" cy="10.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="11" cy="7.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <div class="txt"><h3>自由捏脸 · 配色</h3><p>眼睛 / 耳朵 / 脸型 / 体型四部位各五档，毛色、眼睛、内耳颜色可系统取色，另有多款预设毛色一键还原。</p></div>
+    </div>
+
+    <div class="feat gold">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 1 1 18-4z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg>
+      </div>
+      <div class="txt"><h3>碎碎念气泡</h3><p>尼采、加缪、庄子等名言加暖心鸡汤随机播报，渐变圆角气泡带小尾巴、阴影与弹性动画，鼠标穿透不挡操作。</p></div>
+    </div>
+
+    <div class="feat">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 1 1 .8-7.9A5.5 5.5 0 0 1 18.5 11 3.8 3.8 0 0 1 18 18z"/><path d="M12 3v2M5 6l1.4 1.4"/></svg>
+      </div>
+      <div class="txt"><h3>联网天气预报</h3><p>右上角显示城市天气，可看今天 / 明天 / 后天三天预报，多数据源自动切换，支持按 IP 自动定位。</p></div>
+    </div>
+
+    <div class="feat">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      </div>
+      <div class="txt"><h3>电脑管家</h3><p>热键 Ctrl+Alt+M 打开，查看运行与陪伴时长、CPU、内存、磁盘、电池及主板硬件温度。</p></div>
+    </div>
+
+    <div class="feat gold">
+      <div class="ico">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      </div>
+      <div class="txt"><h3>卡片菜单 · 黑白主题 <span class="new">v8 新</span></h3><p>九宫格卡片菜单整合全部功能，右上角 ◐ 一键黑白主题切换；菜单相对猫身定位，工作区内自动钳制不跑偏。</p></div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    <div class="fgrid">
+      <div class="fitem">
+        <div class="fi"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div>
+        <span>安全不记录</span><small>钩子只读按键，对话内容不落地</small>
+      </div>
+      <div class="fitem">
+        <div class="fi"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4 4L19 6.5"/></svg></div>
+        <span>离线可用</span><small>本地问答与基础功能无需联网</small>
+      </div>
+      <div class="fitem">
+        <div class="fi"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <span>加密记忆</span><small>DPAPI 加密密钥，配置自动保存</small>
+      </div>
+      <div class="fitem">
+        <div class="fi"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></div>
+        <span>单文件零依赖</span><small>仅系统组件，免安装双击即用</small>
+      </div>
+    </div>
+    <div class="copyright">
+      <span>黑色打字猫 · 桌面陪伴软件 <b>v8.7</b></span>
+      <span>作者 <b>XIAO-WU</b> · 主角「柒嘿」</span>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

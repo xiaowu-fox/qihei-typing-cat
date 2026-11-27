@@ -1,0 +1,10 @@
+# secrets - never commit
+.gh_token
+**/.gh_token
+*.gh_token
+
+# build temp
+*.tmp
+*.obj
+obj/
+bin/
