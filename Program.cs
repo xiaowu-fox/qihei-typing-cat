@@ -1,5 +1,8 @@
 // v1.0.0 更新: 检查更新改为 GitHub Releases 自动检测, 弹窗展示更新日志, 支持一键下载并自动替换重启
-// 黑色打字猫 DeskCat v8.0 - 透明置顶桌宠
+// 黑色打字猫 DeskCat v10.0 - 透明置顶桌宠
+// v10.0 新增: 全屏(游戏/视频)时不再整只消失——自动滑到最近的屏幕边缘, 只露出一个猫头;
+//              点一下猫头带弹性动画滑回原位露出全身; 再点猫头 / 点屏幕别处 / 15 秒无人理会自动缩回探头.
+//              修复: 点击猫自己导致前台切换时, 不再被误判成"退出全屏"
 // v8.9 修复: 调色板改为正常激活、直接可点击(原 NOACTIVATE+鼠标钩子 PostMessage 转发
 //              在 WPF 菜单鼠标捕获下会被抑制, 导致点不动看似卡住), 并定位到子菜单外侧不重叠
 // v8.8 优化: 菜单打开定位与动效——主菜单在模型上方缩放浮入(底部锚点),
@@ -508,6 +511,9 @@ namespace DeskCat
 
         // ---------- 菜单 ----------
         private ContextMenu _menu;
+        private Rectangle _menuGlassRect;          // v10.7 菜单毛玻璃底图(截图+模糊)
+        private ImageBrush _menuGlassBrush;
+        private FrameworkElement _menuGlassLayer;  // v10.8 玻璃层容器(模糊底图 + 色调层)
         private readonly List<MenuItem> _sizeItems = new List<MenuItem>();
         private readonly List<double> _sizeVals = new List<double>();
         private MenuItem _debugItem, _chipItem, _autoItem;
@@ -588,6 +594,24 @@ namespace DeskCat
         private int _uiaReq;                  // 0=空闲 1=待查(只用 Interlocked 读写)
         private IntPtr _selfHwnd;             // 桌宠自己的窗口句柄(全屏判定时排除)
         private bool _musicLogged, _pwdLogged, _hideLogged; // 状态变化日志(便于排查)
+        // ---------- v10.0 全屏贴边探头 ----------
+        // 全屏(游戏/视频)时不再整只消失: 滑到最近的屏幕边缘, 只露出猫头; 点一下猫头滑回来露全身,
+        // 再点猫头 / 点屏幕别处 / 停留 15 秒 自动缩回去. 位移全部走缓动动画.
+        private enum PeekPhase { Normal, ToPeek, Peek, ToFull, Full }
+        private PeekPhase _peekPhase = PeekPhase.Normal;
+        private double _peekT, _peekDur = 0.42;          // 动画进度 0~1 / 时长(秒)
+        private double _peekFromL, _peekFromT, _peekToL, _peekToT;  // 本段动画起止位置
+        private double _peekBaseL, _peekBaseT;           // 贴边前的位置(点击"露全身"就回到这里)
+        private int _peekEdge = 2;                       // 贴哪条边: 0左 1右 2下
+        private double _peekFullAt;                      // 露出全身的时刻(用于自动缩回)
+        private bool _peekWant;                          // 当前是否应处于贴边状态(全屏自动触发)
+        private bool _peekManual;                        // 手动拖到屏幕边缘触发的探头(不受全屏开关影响)
+        private Geometry _peekClip;                      // 左右贴边时只留猫头可见, 身体整体裁掉
+        private RotateTransform _peekClipRot;            // 侧贴时 clip 跟着脑袋一起转
+        private RotateTransform _peekTilt;               // 贴边偷看时轻微歪头
+        private RotateTransform _peekSide;               // 贴左右边时整颗脑袋侧过来(±90°)
+        private string _fsProc = "";                     // 最近一次非自身的前台进程(点到自己时沿用)
+        private IntPtr _fsFg = IntPtr.Zero;              // 最近一次非自身的前台窗口(用来判断全屏程序是否还在)
         // v7.5 听歌小动作: 尾巴随机开心摇几下 / 头部不定时晃几下(带包络, 自然不机械)
         private double _mTailStart = -9, _mTailEnd = -9, _mTailNextAt;
         private double _mShakeStart = -9, _mShakeEnd = -9, _mShakeNextAt;
@@ -812,7 +836,9 @@ namespace DeskCat
             _musicHeadRot = new RotateTransform(0, 206, 175); // v7.2 音乐自然慢摆
             _musicBob = new TranslateTransform(0, 0);          // v7.2 音乐轻微起伏
             _huntMove = new TranslateTransform(0, 0);
-            _headGroup = new Canvas { RenderTransform = CombineTransform(_headFaceScale, _headNod, _huntRot, _musicHeadRot, _musicBob, _huntMove, _solidPar) };
+            _peekTilt = new RotateTransform(0, 206, 190);      // v10.2 贴边偷看的小歪头
+            _peekSide = new RotateTransform(0, 206, 190);      // v10.3 侧边贴边时整颗头侧躺
+            _headGroup = new Canvas { RenderTransform = CombineTransform(_headFaceScale, _headNod, _huntRot, _musicHeadRot, _musicBob, _huntMove, _solidPar, _peekTilt, _peekSide) };
             _catGroup.Children.Add(_headGroup);
 
             // 耳朵(v5.5 圆头耳: 尖端改圆弧帽、整体略矮, 不再尖刺)
@@ -2397,7 +2423,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.1.0";
+        private const string AppVer = "1.2.0";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -2825,24 +2851,81 @@ namespace DeskCat
 
         // v5.8 现代圆角菜单样式: 圆角阴影白底 + 暖橙 hover + 勾选/箭头/图标, 仅作用于右键菜单
         // v7.10 现代圆角菜单样式: 顶层=图标卡片九宫格, 子菜单=深色卡片列表
+        // v10.7 菜单毛玻璃: 抓菜单背后那块屏幕 → 高斯模糊 → 垫在菜单卡片下面, 半透明卡片透出模糊背景
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        private void RefreshMenuGlass()
+        {
+            try
+            {
+                if (_menuGlassRect == null || _menuGlassBrush == null || _menuGlassLayer == null || _menu == null)
+                {
+                    Log("毛玻璃: 玻璃层缺失 rect=" + (_menuGlassRect == null) + " brush=" + (_menuGlassBrush == null) + " layer=" + (_menuGlassLayer == null));
+                    return;
+                }
+                double dw = _menu.ActualWidth, dh = _menu.ActualHeight;
+                if (dw < 30 || dh < 30) { Log("毛玻璃: 菜单尺寸太小 " + dw + "x" + dh); return; }
+                double kx = 1, ky = 1;
+                PresentationSource src = PresentationSource.FromVisual(_menu);
+                if (src != null && src.CompositionTarget != null)
+                {
+                    Matrix m = src.CompositionTarget.TransformToDevice;
+                    kx = m.M11; ky = m.M22;
+                }
+                Point p = _menu.PointToScreen(new Point(0, 0));
+                int iw = (int)Math.Ceiling(dw * kx), ih = (int)Math.Ceiling(dh * ky);
+                const int pad = 26;
+                int bw = iw + pad * 2, bh = ih + pad * 2;
+                int px = (int)Math.Round(p.X) - pad, py = (int)Math.Round(p.Y) - pad;
+                // 先把菜单整体透明, 才能抓到它背后的画面
+                double oldOp = _menu.Opacity;
+                _menu.Opacity = 0;
+                _menu.UpdateLayout();
+                DispatcherFrame frame = new DispatcherFrame();
+                _menu.Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                    new Action(delegate { frame.Continue = false; }));
+                Dispatcher.PushFrame(frame);
+                using (var bmp = new SD.Bitmap(bw, bh))
+                {
+                    using (var g = SD.Graphics.FromImage(bmp))
+                        g.CopyFromScreen(px, py, 0, 0, new SD.Size(bw, bh));
+                    IntPtr hb = bmp.GetHbitmap();
+                    BitmapSource shot = Imaging.CreateBitmapSourceFromHBitmap(hb, IntPtr.Zero,
+                        Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    DeleteObject(hb);
+                    var dv = new DrawingVisual();
+                    using (DrawingContext dc = dv.RenderOpen()) dc.DrawImage(shot, new Rect(0, 0, bw, bh));
+                    dv.Effect = new BlurEffect { Radius = 24, KernelType = KernelType.Gaussian };
+                    var rtb = new RenderTargetBitmap(bw, bh, 96, 96, PixelFormats.Pbgra32);
+                    rtb.Render(dv);
+                    _menuGlassBrush.ImageSource = new CroppedBitmap(rtb, new Int32Rect(pad, pad, iw, ih));
+                    _menuGlassLayer.Visibility = Visibility.Visible;
+                }
+                _menu.Opacity = oldOp;
+            }
+            catch (Exception ex) { Log("菜单毛玻璃失败: " + ex.Message); }
+        }
+
         private void ApplyMenuStyles()
         {
             string xaml = @"
 <ResourceDictionary xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
-  <SolidColorBrush x:Key=""MmBg"" Color=""#FF131419""/>
-  <SolidColorBrush x:Key=""MmBorder"" Color=""#18FFFFFF""/>
-  <SolidColorBrush x:Key=""MmHover"" Color=""#FF2A2D36""/>
+  <SolidColorBrush x:Key=""MmBg"" Color=""#4D131419""/>
+  <SolidColorBrush x:Key=""MmBorder"" Color=""#33FFFFFF""/>
+  <SolidColorBrush x:Key=""MmHover"" Color=""#8C2A2D36""/>
   <SolidColorBrush x:Key=""MmAccent"" Color=""#FFFFAC40""/>
   <SolidColorBrush x:Key=""MmText"" Color=""#FFF4F5F7""/>
-  <SolidColorBrush x:Key=""MmMuted"" Color=""#FF868A95""/>
-  <SolidColorBrush x:Key=""MmSep"" Color=""#0AFFFFFF""/>
-  <SolidColorBrush x:Key=""MmHoverBorder"" Color=""#33FFFFFF""/>
-  <SolidColorBrush x:Key=""MmTile"" Color=""#FF262832""/>
-  <SolidColorBrush x:Key=""MmTileBorder"" Color=""#14FFFFFF""/>
-  <SolidColorBrush x:Key=""MmRow"" Color=""#FF202128""/>
-  <SolidColorBrush x:Key=""MmRowBorder"" Color=""#08FFFFFF""/>
-  <SolidColorBrush x:Key=""MmChip"" Color=""#12FFFFFF""/>
-  <SolidColorBrush x:Key=""MmChipHover"" Color=""#1AFFFFFF""/>
+  <SolidColorBrush x:Key=""MmMuted"" Color=""#FF9094A0""/>
+  <SolidColorBrush x:Key=""MmSep"" Color=""#17FFFFFF""/>
+  <SolidColorBrush x:Key=""MmHoverBorder"" Color=""#40FFFFFF""/>
+  <SolidColorBrush x:Key=""MmTile"" Color=""#3D262832""/>
+  <SolidColorBrush x:Key=""MmTileBorder"" Color=""#26FFFFFF""/>
+  <SolidColorBrush x:Key=""MmRow"" Color=""#3D202128""/>
+  <SolidColorBrush x:Key=""MmRowBorder"" Color=""#1AFFFFFF""/>
+  <SolidColorBrush x:Key=""MmChip"" Color=""#1FFFFFFF""/>
+  <SolidColorBrush x:Key=""MmChipHover"" Color=""#33FFFFFF""/>
+  <SolidColorBrush x:Key=""MmGlassTint"" Color=""#3D101116""/>
 
   <Style x:Key=""AskCircle"" TargetType=""Button"">
     <Setter Property=""Width"" Value=""32""/>
@@ -2873,8 +2956,17 @@ namespace DeskCat
     <Setter Property=""Template"">
       <Setter.Value>
         <ControlTemplate TargetType=""ContextMenu"">
+          <Grid x:Name=""GlassRoot"" Margin=""0,0,14,14"">
+          <Grid x:Name=""GlassLayer"" Visibility=""Collapsed"">
+          <Rectangle x:Name=""GlassRect"" RadiusX=""16"" RadiusY=""16"">
+            <Rectangle.Fill>
+              <ImageBrush x:Name=""GlassBrush"" Stretch=""Fill""/>
+            </Rectangle.Fill>
+          </Rectangle>
+          <Rectangle RadiusX=""16"" RadiusY=""16"" Fill=""{DynamicResource MmGlassTint}""/>
+          </Grid>
           <Border x:Name=""Card"" Background=""{DynamicResource MmBg}"" BorderBrush=""{DynamicResource MmBorder}"" BorderThickness=""1""
-                  CornerRadius=""16"" Padding=""5,5,5,4"" Margin=""0,0,14,14"" RenderTransformOrigin=""0.5,1"">
+                  CornerRadius=""16"" Padding=""5,5,5,4"" RenderTransformOrigin=""0.5,1"">
             <Border.RenderTransform>
               <TransformGroup>
                 <ScaleTransform x:Name=""PopScale"" ScaleX=""1"" ScaleY=""1""/>
@@ -2882,7 +2974,7 @@ namespace DeskCat
               </TransformGroup>
             </Border.RenderTransform>
             <Border.Effect>
-              <DropShadowEffect BlurRadius=""28"" ShadowDepth=""6"" Opacity=""0.4"" Color=""#000000""/>
+              <DropShadowEffect BlurRadius=""30"" ShadowDepth=""6"" Opacity=""0.30"" Color=""#000000""/>
             </Border.Effect>
             <StackPanel>
               <Border x:Name=""AskBar"" Background=""{DynamicResource MmRow}"" BorderBrush=""{DynamicResource MmRowBorder}"" BorderThickness=""1""
@@ -2909,6 +3001,7 @@ namespace DeskCat
                           KeyboardNavigation.DirectionalNavigation=""Cycle""/>
             </StackPanel>
           </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <EventTrigger RoutedEvent=""FrameworkElement.Loaded"">
               <BeginStoryboard>
@@ -3113,39 +3206,41 @@ namespace DeskCat
         private void ApplyMenuTheme(bool announce)
         {
             if (_mmBg == null || _menu == null) return;
-            // 目标颜色(深色=原配色, 浅色=白底深字)
-            Color cBg, cBorder, cHover, cText, cMuted, cSep, cHoverBorder, cTile, cTileBorder, cRow, cRowBorder, cChip, cChipHover;
+            // 目标颜色(深色=原配色, 浅色=白底深字) v10.8: 整体降 alpha, 让玻璃模糊透出来
+            Color cBg, cBorder, cHover, cText, cMuted, cSep, cHoverBorder, cTile, cTileBorder, cRow, cRowBorder, cChip, cChipHover, cGlassTint;
             if (_menuLight)
             {
-                cBg = Color.FromRgb(0xFF, 0xFF, 0xFF);
-                cBorder = Color.FromArgb(0x18, 0, 0, 0);
-                cHover = Color.FromRgb(0xE9, 0xEB, 0xF0);
+                cBg = Color.FromArgb(0x5C, 0xFF, 0xFF, 0xFF);
+                cBorder = Color.FromArgb(0x26, 0, 0, 0);
+                cHover = Color.FromArgb(0xA6, 0xE9, 0xEB, 0xF0);
                 cText = Color.FromRgb(0x1B, 0x1C, 0x22);
-                cMuted = Color.FromRgb(0x6A, 0x6E, 0x78);
-                cSep = Color.FromArgb(0x0E, 0, 0, 0);
-                cHoverBorder = Color.FromArgb(0x1F, 0, 0, 0);
-                cTile = Color.FromRgb(0xF0, 0xF1, 0xF5);
-                cTileBorder = Color.FromArgb(0x14, 0, 0, 0);
-                cRow = Color.FromRgb(0xF6, 0xF7, 0xF9);
-                cRowBorder = Color.FromArgb(0x0C, 0, 0, 0);
-                cChip = Color.FromArgb(0x12, 0, 0, 0);
-                cChipHover = Color.FromArgb(0x18, 0, 0, 0);
+                cMuted = Color.FromRgb(0x55, 0x59, 0x63);
+                cSep = Color.FromArgb(0x14, 0, 0, 0);
+                cHoverBorder = Color.FromArgb(0x2E, 0, 0, 0);
+                cTile = Color.FromArgb(0x45, 0xF0, 0xF1, 0xF5);
+                cTileBorder = Color.FromArgb(0x1A, 0, 0, 0);
+                cRow = Color.FromArgb(0x45, 0xF6, 0xF7, 0xF9);
+                cRowBorder = Color.FromArgb(0x14, 0, 0, 0);
+                cChip = Color.FromArgb(0x17, 0, 0, 0);
+                cChipHover = Color.FromArgb(0x24, 0, 0, 0);
+                cGlassTint = Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF);
             }
             else
             {
-                cBg = Color.FromRgb(0x13, 0x14, 0x19);
-                cBorder = Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF);
-                cHover = Color.FromRgb(0x2A, 0x2D, 0x36);
+                cBg = Color.FromArgb(0x4D, 0x13, 0x14, 0x19);
+                cBorder = Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF);
+                cHover = Color.FromArgb(0x8C, 0x2A, 0x2D, 0x36);
                 cText = Color.FromRgb(0xF4, 0xF5, 0xF7);
-                cMuted = Color.FromRgb(0x86, 0x8A, 0x95);
-                cSep = Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF);
-                cHoverBorder = Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF);
-                cTile = Color.FromRgb(0x26, 0x28, 0x32);
-                cTileBorder = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF);
-                cRow = Color.FromRgb(0x20, 0x21, 0x28);
-                cRowBorder = Color.FromArgb(0x08, 0xFF, 0xFF, 0xFF);
-                cChip = Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF);
-                cChipHover = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
+                cMuted = Color.FromRgb(0x96, 0x9A, 0xA6);
+                cSep = Color.FromArgb(0x17, 0xFF, 0xFF, 0xFF);
+                cHoverBorder = Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF);
+                cTile = Color.FromArgb(0x3D, 0x26, 0x28, 0x32);
+                cTileBorder = Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF);
+                cRow = Color.FromArgb(0x3D, 0x20, 0x21, 0x28);
+                cRowBorder = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
+                cChip = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF);
+                cChipHover = Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF);
+                cGlassTint = Color.FromArgb(0x3D, 0x10, 0x11, 0x16);
             }
             // 整体替换画刷对象(不修改可能已被冻结的旧对象); XAML 用 DynamicResource 引用, 替换即时生效
             _mmBg = ReplaceBrush("MmBg", cBg);
@@ -3161,6 +3256,7 @@ namespace DeskCat
             _mmRowBorder = ReplaceBrush("MmRowBorder", cRowBorder);
             _mmChip = ReplaceBrush("MmChip", cChip);
             ReplaceBrush("MmChipHover", cChipHover);
+            ReplaceBrush("MmGlassTint", cGlassTint);
             if (announce) ShowBubble(_menuLight ? "菜单换成浅色主题喵" : "菜单换回深色主题喵", 1.6);
         }
 
@@ -3186,6 +3282,12 @@ namespace DeskCat
                 ReopenStickyMenu();
             };
             ApplyMenuStyles();
+            // v10.7 毛玻璃: 取模板里的玻璃层, 每次打开时抓一次屏幕背景做模糊
+            _menu.ApplyTemplate();
+            _menuGlassLayer = _menu.Template.FindName("GlassLayer", _menu) as FrameworkElement;
+            _menuGlassRect = _menu.Template.FindName("GlassRect", _menu) as Rectangle;
+            _menuGlassBrush = _menuGlassRect != null ? _menuGlassRect.Fill as ImageBrush : null;
+            _menu.Opened += delegate { RefreshMenuGlass(); };
 
             // 天气
             var weatherMenu = new MenuItem { Header = "天气", Icon = MakeIcon("weather") };
@@ -3196,7 +3298,7 @@ namespace DeskCat
             wRefresh.Click += delegate { FetchWeather(); ShowBubble("正在刷新天气喵…", 1.5); };
             weatherMenu.Items.Add(wRefresh);
             _chipItem = new MenuItem { Header = "显示天气角标", IsCheckable = true, IsChecked = _chipShow };
-            _chipItem.Click += delegate { _chipShow = !_chipShow; _chip.Visibility = _chipShow ? Visibility.Visible : Visibility.Collapsed; SaveSettings(); };
+            _chipItem.Click += delegate { _chipShow = !_chipShow; _chip.Visibility = (_chipShow && !IsPeekingNow) ? Visibility.Visible : Visibility.Collapsed; SaveSettings(); };
             weatherMenu.Items.Add(_chipItem);
             weatherMenu.Items.Add(new Separator());
             var wCity = new MenuItem { Header = "设置城市…" };
@@ -4161,17 +4263,17 @@ namespace DeskCat
             s.Items.Add(themeItem);
             s.Items.Add(new Separator());
             // —— 开关 ——
-            AddToggle(s, "全屏自动隐藏(仅视频/游戏)", () => _autoHideFs, v => _autoHideFs = v,
-                "全屏打游戏看视频时我会自动躲起来喵", "好喵，全屏也一直陪着你喵");
+            AddToggle(s, "全屏时贴边探头(视频/游戏)", () => _autoHideFs, v => _autoHideFs = v,
+                "全屏打游戏看视频时我只探出个猫头；平时把猫拖到屏幕左/右/下边缘松手，也会自动缩进去探头，点一下猫头就滑出来喵", "好喵，全屏也一直陪着你喵");
             AddToggle(s, "   └ 浏览器全屏也算(看网页视频)", () => _hideInBrowserFs, v => _hideInBrowserFs = v,
-                "浏览器全屏看视频时我也会躲喵", "浏览器全屏不躲啦，只躲游戏和播放器喵");
+                "浏览器全屏看视频时我也探头喵", "浏览器全屏不躲啦，只躲游戏和播放器喵");
             AddToggle(s, "密码保护(自动戴眼罩)", () => _privacyProtect, v => _privacyProtect = v,
                 "输密码时我会戴上眼罩，飘字也帮你打码喵", "密码保护关掉啦喵");
             AddToggle(s, "音乐律动(音符+摇头)", () => _musicGroove, v => { _musicGroove = v; if (!v) _musicActive = false; },
                 "放音乐时我会跟着晃喵", "音乐律动关掉啦喵");
             AddToggle(s, "眼神变化(看来看去)", () => _eyeExpr, v => _eyeExpr = v,
                 "眼睛活过来啦，我会看来看去喵", "眼神定住啦喵");
-            AddToggle(s, "显示天气角标", () => _chipShow, v => { _chipShow = v; _chip.Visibility = v ? Visibility.Visible : Visibility.Collapsed; },
+            AddToggle(s, "显示天气角标", () => _chipShow, v => { _chipShow = v; _chip.Visibility = (v && !IsPeekingNow) ? Visibility.Visible : Visibility.Collapsed; },
                 "天气角标显示出来喵", "天气角标藏起来啦");
             s.Items.Add(new Separator());
             // —— 问答模式: 关闭 / 本地规则(离线) / 云端大模型(API) ——
@@ -4687,19 +4789,21 @@ namespace DeskCat
         // v5.1 kurocat 独立模型: 不与主猫共用身体/手臂/眼睛, 细臂+圆爪+眯眼细缝
         // ================= v5.3 呆猫: 原仓库 qianyiai/kurocat catEngine.ts 1:1 移植 =================
         // 逻辑坐标 420x440 (65% 键盘, viewer 朝向), 场景整体缩放 0.9 落入 root
-        private const double KLogW = 420, KLogH = 440, KCatX = 196, KCatTop = 82, KCatH = 226;
+        private const double KLogW = 420, KLogH = 440, KCatX = 196, KCatTop = 82, KCatH = 240;
         private const double KKbX = 214;
         // v5.9 改为可改色的实例画刷(开发者选项取色), 原 static readonly 固定值
         private SolidColorBrush Kfur = new SolidColorBrush(Color.FromRgb(20, 19, 20));
         private SolidColorBrush Keye = new SolidColorBrush(Color.FromRgb(212, 240, 68));
         private static readonly Brush Kpupil = new SolidColorBrush(Color.FromRgb(14, 14, 16));
         private static readonly Brush Kcrease = new SolidColorBrush(Color.FromArgb(140, 216, 218, 222));
-        private static readonly Brush KlegLine = new SolidColorBrush(Color.FromArgb(158, 210, 212, 216));
-        private static readonly Brush Kwhisk = new SolidColorBrush(Color.FromArgb(138, 205, 208, 214));
+        private static readonly Brush KlegLine = new SolidColorBrush(Color.FromArgb(205, 214, 216, 220));
+        private static readonly Brush Kwhisk = new SolidColorBrush(Color.FromArgb(225, 205, 208, 214));
+        // v10.9 呆猫重绘: 按 KuroCat 官方 2D 经典小黑猫比例(大头、圆脸、大绿眼、四指白线、粗尾巴)
         private static readonly double[][] KSlices = {
-            new double[]{0.12,49}, new double[]{0.21,56}, new double[]{0.30,60}, new double[]{0.38,52},
-            new double[]{0.47,54}, new double[]{0.57,62}, new double[]{0.68,70}, new double[]{0.79,73},
-            new double[]{0.90,69}, new double[]{0.97,58}, new double[]{1.00,46}
+            new double[]{0.06,40}, new double[]{0.12,50}, new double[]{0.18,56}, new double[]{0.24,60},
+            new double[]{0.30,62}, new double[]{0.37,63}, new double[]{0.44,62}, new double[]{0.52,64},
+            new double[]{0.61,67}, new double[]{0.71,69}, new double[]{0.81,71}, new double[]{0.90,70},
+            new double[]{0.96,68}, new double[]{1.00,63}
         };
 
         private class KPaw
@@ -4734,7 +4838,7 @@ namespace DeskCat
         // v5.8 呆猫扶鼠标场景整体侧倾(缩短手臂), 锚点在身体底部
         private RotateTransform _kSceneRot;
         private double _kSceneAngle;
-        private const double KLeanAnchorX = 196, KLeanAnchorY = 312;
+        private const double KLeanAnchorX = 196, KLeanAnchorY = 326;
         // v5.8 呆猫打字找字母的头部左右扫描相位
         private double _kHuntPhase;
         private ShapePath _kTail, _kBody, _kEarLShape, _kEarRShape, _kWhisk;
@@ -4782,8 +4886,8 @@ namespace DeskCat
 
         private void BuildKuroScene()
         {
-            _kPawL = new KPaw { Side = -1, ShX = -32, Pos = new Point(KCatX - 18, 308), Target = new Point(KCatX - 18, 308) };
-            _kPawR = new KPaw { Side = 1, ShX = 32, Pos = new Point(KCatX + 18, 308), Target = new Point(KCatX + 18, 308) };
+            _kPawL = new KPaw { Side = -1, ShX = -46, Pos = new Point(KCatX - 18, 322), Target = new Point(KCatX - 18, 322) };
+            _kPawR = new KPaw { Side = 1, ShX = 46, Pos = new Point(KCatX + 18, 322), Target = new Point(KCatX + 18, 322) };
             _kuroScene = new Canvas { Width = KLogW, Height = KLogH, Visibility = Visibility.Collapsed };
             TextOptions.SetTextFormattingMode(_kuroScene, TextFormattingMode.Display);
             TextOptions.SetTextRenderingMode(_kuroScene, TextRenderingMode.ClearType);
@@ -4795,7 +4899,7 @@ namespace DeskCat
             _kuroScene.RenderTransform = st;
 
             // 层1 尾巴
-            _kTail = new ShapePath { Stroke = Kfur, StrokeThickness = 16, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            _kTail = new ShapePath { Stroke = Kfur, StrokeThickness = 18.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
             _kuroScene.Children.Add(_kTail);
             // 层2 键鼠与柒嘿共用, 呆猫不再自建键鼠视觉
             BuildKuroKeys();
@@ -4805,15 +4909,15 @@ namespace DeskCat
             _kuroScene.Children.Add(_kHindL); _kuroScene.Children.Add(_kHindR);
             _kBody = new ShapePath { Fill = _kBodyVol };
             _kuroScene.Children.Add(_kBody);
-            _kEarLShape = new ShapePath { Fill = Kfur, Data = Geometry.Parse("M -19,20 C -19,-8 -12,-23 -3,-21 C 8,-18 16,-6 21,8 Z") };
-            _kEarRShape = new ShapePath { Fill = Kfur, Data = Geometry.Parse("M 19,20 C 19,-8 12,-23 3,-21 C -8,-18 -16,-6 -21,8 Z") };
+            _kEarLShape = new ShapePath { Fill = Kfur, Data = Geometry.Parse("M -24,24 C -28,-8 -21,-31 -8,-35 C 3,-38 8,-31 11,-23 C 16,-9 22,4 26,14 Z") };
+            _kEarRShape = new ShapePath { Fill = Kfur, Data = Geometry.Parse("M 24,24 C 28,-8 21,-31 8,-35 C -3,-38 -8,-31 -11,-23 C -16,-9 -22,4 -26,14 Z") };
             _kuroScene.Children.Add(_kEarLShape); _kuroScene.Children.Add(_kEarRShape);
             // v8.0 内耳(默认隐藏, 仅音乐播放时显示并 RGB 闪动), 几何同外耳, 靠变换缩小到耳内
             _kEarInnerBrush = new SolidColorBrush(DefEar);
-            _kEarInnerL = new ShapePath { Fill = _kEarInnerBrush, Data = Geometry.Parse("M -19,20 C -19,-8 -12,-23 -3,-21 C 8,-18 16,-6 21,8 Z"), Visibility = Visibility.Collapsed };
-            _kEarInnerR = new ShapePath { Fill = _kEarInnerBrush, Data = Geometry.Parse("M 19,20 C 19,-8 12,-23 3,-21 C -8,-18 -16,-6 -21,8 Z"), Visibility = Visibility.Collapsed };
+            _kEarInnerL = new ShapePath { Fill = _kEarInnerBrush, Data = Geometry.Parse("M -24,24 C -28,-8 -21,-31 -8,-35 C 3,-38 8,-31 11,-23 C 16,-9 22,4 26,14 Z"), Visibility = Visibility.Collapsed };
+            _kEarInnerR = new ShapePath { Fill = _kEarInnerBrush, Data = Geometry.Parse("M 24,24 C 28,-8 21,-31 8,-35 C -3,-38 -8,-31 -11,-23 C -16,-9 -22,4 -26,14 Z"), Visibility = Visibility.Collapsed };
             _kuroScene.Children.Add(_kEarInnerL); _kuroScene.Children.Add(_kEarInnerR);
-            _kWhisk = new ShapePath { Stroke = Kwhisk, StrokeThickness = 1.05, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            _kWhisk = new ShapePath { Stroke = Kwhisk, StrokeThickness = 1.7, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
             _kuroScene.Children.Add(_kWhisk);
             _kEyeLGrp = BuildKuroEye(out _kIrisL, out _kPupL, out _kIrisHolderL, out _kSlitL);
             _kEyeRGrp = BuildKuroEye(out _kIrisR, out _kPupR, out _kIrisHolderR, out _kSlitR);
@@ -4822,8 +4926,8 @@ namespace DeskCat
             _maskKuro = BuildCuteMask(0.78);
             _kuroScene.Children.Add(_maskKuro);
             // 层4 爪臂
-            _kLegL = new ShapePath { Stroke = KlegLine, StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-            _kLegR = new ShapePath { Stroke = KlegLine, StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            _kLegL = new ShapePath { Stroke = KlegLine, StrokeThickness = 2.0, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            _kLegR = new ShapePath { Stroke = KlegLine, StrokeThickness = 2.0, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
             _kSupportR = new ShapePath { Fill = Kfur };
             _kCurArmL = new ShapePath { Stroke = Kfur, StrokeThickness = 20, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
             _kCurArmR = new ShapePath { Stroke = Kfur, StrokeThickness = 20, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
@@ -4860,7 +4964,7 @@ namespace DeskCat
             holder = new Canvas();
             holder.Children.Add(pupil);
             c.Children.Add(iris); c.Children.Add(holder);
-            slit = new ShapePath { Data = Geometry.Parse("M -13.5,-0.5 Q 0,1.4 13.5,1.2"), Stroke = Keye, StrokeThickness = 2.9, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Visibility = Visibility.Collapsed };
+            slit = new ShapePath { Data = Geometry.Parse("M -22,-0.5 Q 0,1.6 22,1.2"), Stroke = Keye, StrokeThickness = 4.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Visibility = Visibility.Collapsed };
             c.Children.Add(slit);
             return c;
         }
@@ -4935,7 +5039,9 @@ namespace DeskCat
             // v5.8 纯打字时头部缓慢左右扫描, 像在找键盘字母(幅度随驼背/专注度增大)
             if (pureTyping) _kHuntPhase += dt * 2.3;
             double huntTilt = Math.Sin(_kHuntPhase) * 0.12 * _kHunch;
-            double desiredTilt = _kSway * 0.18 + _kHunch * (_kRock * 0.065 - 0.02) + _kLean * 0.085 + huntTilt;
+            // v10.2 贴边偷看(呆猫): 头轻轻歪着偷瞄
+            double peekTilt = _peekPhase == PeekPhase.Peek ? Math.Sin(_now * 1.55) * 0.075 : 0;
+            double desiredTilt = _kSway * 0.18 + _kHunch * (_kRock * 0.065 - 0.02) + _kLean * 0.085 + huntTilt + peekTilt;
             _kHeadTilt += (desiredTilt - _kHeadTilt) * KExp(12, dt);
             // v7.2 自然律动(呆猫): 多频慢摆 0.13rad≈7.5°, 平滑趋近, 不机械
             double musicTiltT = _musicActive ? MusicSway(_now) * 0.13 : 0;
@@ -5226,16 +5332,16 @@ namespace DeskCat
             bool sleeping = _catState == 1;
             // 尾巴
             // v5.7 尾巴: 静置慢摆 + 打字随节奏摆 + 生气乱甩拍地
-            Point hip = KSpine(0.84, 0);
-            double sx = hip.X + 56, sy = hip.Y - 2;
+            Point hip = KSpine(0.88, 0);
+            double sx = hip.X + 56, sy = hip.Y + 2;
             double idleSway = Math.Sin(_kElapsed * 1.6) * 4.5;
             double wag = Math.Sin(_kGroove * 1.35) * (3 + _kEnergy * 9);
             double fa = _kElapsed * 15.5;
             double flail = Math.Sin(fa) * 44 * _kIrrit;
             double slap = Math.Max(0, Math.Sin(fa * 0.62 + 0.9)) * _kIrrit;
-            double tipX = sx + 66 + idleSway + wag * 0.6 + flail;
-            double tipY = sy - 34 + idleSway * 0.5 + wag + slap * 66;
-            _kTail.Data = Geometry.Parse("M " + KPt(sx, sy) + " C " + KPt(sx + 34 + flail * 0.25, sy + 4 + wag * 0.3 + slap * 20) + " " + KPt(sx + 40 + flail * 0.6, sy - 30 + wag * 0.7 + slap * 44) + " " + KPt(tipX, tipY));
+            double tipX = sx + 88 + idleSway + wag * 0.6 + flail;
+            double tipY = sy - 46 + idleSway * 0.5 + wag + slap * 66;
+            _kTail.Data = Geometry.Parse("M " + KPt(sx, sy) + " C " + KPt(sx + 50 + flail * 0.25, sy + 12 + wag * 0.3 + slap * 20) + " " + KPt(sx + 78 + flail * 0.6, sy - 30 + wag * 0.7 + slap * 44) + " " + KPt(tipX, tipY));
             // 鼠标/键盘视觉共用柒嘿, 呆猫只保留爪/徽章/字泡逻辑
             // 身体轮廓 (脊柱变形 + 头部倾斜)
             Point head = KSpine(0.24, breath);
@@ -5246,10 +5352,10 @@ namespace DeskCat
             {
                 Point sp = KSpine(sl[0], breath);
                 // v6.0 捏脸: 头部切片乘 _faceHead, 身体切片乘 _faceBody
-                double hw = sl[1] * (sl[0] > 0.45 ? swell : 1) * (sl[0] <= 0.38 ? _faceHead : _faceBody);
-                if (sl[0] <= 0.38)
+                double hw = sl[1] * (sl[0] > 0.46 ? swell : 1) * (sl[0] <= 0.46 ? _faceHead : _faceBody);
+                if (sl[0] <= 0.46)
                 {
-                    double tiltW = sl[0] <= 0.30 ? 1.0 : (0.42 - sl[0]) / 0.12;
+                    double tiltW = sl[0] <= 0.34 ? 1.0 : Math.Max(0, (0.62 - sl[0]) / 0.28);
                     double ang = _kHeadTilt * tiltW;
                     double ca = Math.Cos(ang), sa = Math.Sin(ang);
                     double relY = sp.Y - hcy;
@@ -5259,7 +5365,7 @@ namespace DeskCat
                 }
                 else { left.Add(new Point(sp.X - hw, sp.Y)); right.Add(new Point(sp.X + hw, sp.Y)); }
             }
-            double crownRelY = KSpine(0.11, breath).Y - hcy;
+            double crownRelY = KSpine(0.075, breath).Y - hcy;
             Point crown = new Point(hcx - crownRelY * Math.Sin(_kHeadTilt), hcy + crownRelY * Math.Cos(_kHeadTilt));
             Point basePt = KSpine(1.0, breath);
             double cc = Math.Cos(_kHeadTilt), cs = Math.Sin(_kHeadTilt);
@@ -5272,7 +5378,10 @@ namespace DeskCat
                 for (int i = 0; i < right.Count - 1; i++)
                     c.QuadraticBezierTo(right[i], new Point((right[i].X + right[i + 1].X) * 0.5, (right[i].Y + right[i + 1].Y) * 0.5), true, false);
                 c.LineTo(right[right.Count - 1], true, false);
-                c.QuadraticBezierTo(new Point(basePt.X, basePt.Y + 6), left[left.Count - 1], true, false);
+                // v10.9 坐姿两瓣臀: 左右后腿各一个圆弧, 中间前腿处略上凹
+                c.QuadraticBezierTo(new Point(basePt.X + 30, basePt.Y + 8), new Point(basePt.X + 22, basePt.Y + 13), true, false);
+                c.QuadraticBezierTo(new Point(basePt.X, basePt.Y + 4), new Point(basePt.X - 22, basePt.Y + 13), true, false);
+                c.QuadraticBezierTo(new Point(basePt.X - 30, basePt.Y + 8), left[left.Count - 1], true, false);
                 for (int i = left.Count - 1; i > 0; i--)
                     c.QuadraticBezierTo(left[i], new Point((left[i].X + left[i - 1].X) * 0.5, (left[i].Y + left[i - 1].Y) * 0.5), true, false);
                 c.LineTo(left[0], true, false);
@@ -5296,17 +5405,17 @@ namespace DeskCat
             _kEarInnerR.RenderTransform = KInnerEarTransform(1, rTw, hcx, hcy);
             // 胡须
             double wShift = _kFaceTurn * 0.72;
-            double leftLen = Math.Max(8, 12 - _kFaceTurn * 0.55), rightLen = Math.Max(8, 12 + _kFaceTurn * 0.55);
+            double leftLen = Math.Max(16, 30 - _kFaceTurn * 0.55), rightLen = Math.Max(16, 30 + _kFaceTurn * 0.55);
             var wg = new StreamGeometry();
             using (var c = wg.Open())
             {
                 for (int i = 0; i < 3; i++)
                 {
-                    double wy = 16 + i * 5.0, slant = 2.0 + i * 1.1;
-                    double ax = hcx + (-34 + wShift) * cc - wy * cs, ay = hcy + (-34 + wShift) * cs + wy * cc;
-                    double bx = hcx + (-34 + wShift - leftLen) * cc - (wy + slant) * cs, by = hcy + (-34 + wShift - leftLen) * cs + (wy + slant) * cc;
-                    c.BeginFigure(new Point(ax, ay), false, false); c.LineTo(new Point(bx, by), true, false);                    double ax2 = hcx + (34 + wShift) * cc - wy * cs, ay2 = hcy + (34 + wShift) * cs + wy * cc;
-                    double bx2 = hcx + (34 + wShift + rightLen) * cc - (wy + slant) * cs, by2 = hcy + (34 + wShift + rightLen) * cs + (wy + slant) * cc;
+                    double wy = 36 + i * 8.0, slant = 3.0 + i * 1.5;
+                    double ax = hcx + (-52 + wShift) * cc - wy * cs, ay = hcy + (-52 + wShift) * cs + wy * cc;
+                    double bx = hcx + (-52 + wShift - leftLen) * cc - (wy + slant) * cs, by = hcy + (-52 + wShift - leftLen) * cs + (wy + slant) * cc;
+                    c.BeginFigure(new Point(ax, ay), false, false); c.LineTo(new Point(bx, by), true, false);                    double ax2 = hcx + (52 + wShift) * cc - wy * cs, ay2 = hcy + (52 + wShift) * cs + wy * cc;
+                    double bx2 = hcx + (52 + wShift + rightLen) * cc - (wy + slant) * cs, by2 = hcy + (52 + wShift + rightLen) * cs + (wy + slant) * cc;
                     c.BeginFigure(new Point(ax2, ay2), false, false); c.LineTo(new Point(bx2, by2), true, false);                }
             }
             wg.Freeze();
@@ -5372,7 +5481,7 @@ namespace DeskCat
             // v6.0 捏脸: 先以耳根(0,20)为中心缩放耳朵
             g.Children.Add(new ScaleTransform(_faceEar, _faceEar, 0, 20));
             g.Children.Add(new RotateTransform(side * (0.08 + twitch) * 180 / Math.PI));
-            g.Children.Add(new TranslateTransform(side * 33 + _kFaceTurn * 0.18, -28));
+            g.Children.Add(new TranslateTransform(side * 38 + _kFaceTurn * 0.18, -34));
             g.Children.Add(new RotateTransform(_kHeadTilt * 180 / Math.PI));
             g.Children.Add(new TranslateTransform(hcx, hcy));
             return g;
@@ -5390,18 +5499,19 @@ namespace DeskCat
 
         private void KuroRenderEye(Canvas grp, Ellipse iris, Ellipse pupil, Canvas holder, ShapePath slit, int idx, double hcx, double hcy, double wShift, double closedness, double blinkVal, bool sleeping)
         {
-            double ex = wShift + idx * 23.0;
+            double ex = wShift + idx * 33.0;
             // v7.3 戴眼罩时整个眼睛组收起, 避免眼罩边缘漏出眼影
             if (_privacyProtect && _privacyActive) { grp.Visibility = Visibility.Collapsed; return; }
             grp.Visibility = Visibility.Visible;
             // v6.0 捏脸: 眼睛整体乘 _faceEye;  v7.6 再乘眼神睁眼系数(瞪眼/陶醉眯眼, 呆猫缩得轻一些保持圆眼特征)
-            double rx = (14.8 + _kHunch * 1.0) * _faceEye, ry = (13.4 - _kHunch * 0.5) * _faceEye;
+            // v10.9 大绿眼: 半径按官方 2D 猫比例放大(眼宽≈头宽一半, 横椭圆)
+            double rx = (27.5 + _kHunch * 1.4) * _faceEye, ry = (23.0 - _kHunch * 0.8) * _faceEye;
             double exprF = _exprOpen >= 1 ? 1 + (_exprOpen - 1) * 0.55 : 0.52 + 0.48 * _exprOpen;
             double openRy = Math.Max(1.2, ry * (1 - closedness) * exprF * (1 - 0.3 * _kIrrit));
             double curious = (idx < 0 ? -0.1 : 0.1) * (0.25 + _kHunch * 0.75);
             var g = new TransformGroup();
             g.Children.Add(new RotateTransform(curious * 180 / Math.PI));
-            g.Children.Add(new TranslateTransform(ex, -1));
+            g.Children.Add(new TranslateTransform(ex, 8));
             g.Children.Add(new RotateTransform(_kHeadTilt * 180 / Math.PI));
             g.Children.Add(new TranslateTransform(hcx, hcy));
             bool slitMode = !sleeping && _kSquint > 0.38 && blinkVal < 0.3;
@@ -5422,7 +5532,7 @@ namespace DeskCat
             {
                 pupil.Visibility = Visibility.Visible;
                 // v7.0 瞳孔位置钳制: 保证整个瞳孔落在 clip 椭圆内, 绝不脱眶; v7.6 瞳孔可缩放/变圆
-                double pwK = (12.4 + 3.6 * _pupRound) * _pupScale, phK = (17.6 - 5.0 * _pupRound) * _pupScale;
+                double pwK = (10.0 + 6.4 * _pupRound) * _pupScale, phK = (26.0 - 9.4 * _pupRound) * _pupScale;
                 pupil.Width = pwK; pupil.Height = phK;
                 double maxX = Math.Max(0, rx - pwK / 2 - 0.3);
                 double maxY = Math.Max(0, openRy - phK / 2 - 0.3);
@@ -5439,9 +5549,9 @@ namespace DeskCat
             // 静置坐姿腿线
             if (p.IdleW > 0.05 && !(sign > 0 && _kPawL.Mode == "mouse"))
             {
-                Point top = KSpine(0.66, breath), mid = KSpine(0.84, breath), bot = KSpine(1.0, breath);
-                double oT = top.X + sign * 41, oB = bot.X + sign * 35, iT = top.X + sign * 6.5, iB = bot.X + sign * 9.5;
-                leg.Data = Geometry.Parse("M " + KPt(oT, top.Y) + " Q " + KPt(mid.X + sign * 41, mid.Y) + " " + KPt(oB, bot.Y - 1) + " M " + KPt(iT, top.Y + 10) + " L " + KPt(iB, bot.Y - 1));
+                Point top = KSpine(0.60, breath), mid = KSpine(0.84, breath), bot = KSpine(1.0, breath);
+                double oT = top.X + sign * 34, oB = bot.X + sign * 36, iT = top.X + sign * 7, iB = bot.X + sign * 12;
+                leg.Data = Geometry.Parse("M " + KPt(oT, top.Y) + " Q " + KPt(mid.X + sign * 38, mid.Y) + " " + KPt(oB, bot.Y - 1) + " M " + KPt(iT, top.Y + 8) + " L " + KPt(iB, bot.Y - 1));
                 leg.Opacity = p.IdleW;
             }
             else leg.Opacity = 0;
@@ -5623,6 +5733,26 @@ namespace DeskCat
         private void OnRootLeftDown(object sender, MouseButtonEventArgs e)
         {
             Point pos = e.GetPosition(_root);
+            // v10.0 贴边探头交互: 露头时点一下 -> 滑出全身; 全身时点猫头 -> 缩回探出头
+            if (_peekPhase == PeekPhase.Peek)
+            {
+                StartPeekAnim(false);
+                ShowBubble("喵~ 我出来啦", 1.4);
+                e.Handled = true;
+                return;
+            }
+            if (_peekPhase == PeekPhase.Full && InHead(pos))
+            {
+                _peekBaseL = Left; _peekBaseT = Top;
+                StartPeekAnim(true);
+                e.Handled = true;
+                return;
+            }
+            if (_peekPhase == PeekPhase.ToPeek || _peekPhase == PeekPhase.ToFull)
+            {
+                e.Handled = true;
+                return;
+            }
             POINT cp;
             GetCursorPos(out cp);
             _dragOffset = new Point(cp.X - Left, cp.Y - Top);
@@ -5706,7 +5836,17 @@ namespace DeskCat
                 }
             }
             Log("grab结束 mode=" + mode + " dragged=" + _dragged + " pos=(" + Left.ToString("0") + "," + Top.ToString("0") + ")");
-            if (mode == 3 && _dragged) SaveSettings();
+            if (mode == 3 && _dragged)
+            {
+                // v10.0 全屏露全身时被拖走: 原位跟着更新, 之后缩回/恢复都按新位置
+                if (_peekPhase == PeekPhase.Full) { _peekBaseL = Left; _peekBaseT = Top; }
+                // v10.1 手动拖到屏幕边缘松手: 自动缩进去只露猫头
+                if (_peekPhase == PeekPhase.Normal || _peekPhase == PeekPhase.Full)
+                {
+                    if (!TryManualEdgePeek()) _peekManual = false;   // 拖离边缘, 手动贴边这一轮结束
+                }
+                SaveSettings();   // 探头时 SaveSettings 会存"贴边全身"的位置, 重启后不会停在屏幕外
+            }
             if (clickCount == 2 && !_dragged)
             {
                 if (InForehead(_lastDownPos))
@@ -5745,6 +5885,12 @@ namespace DeskCat
 
         private void OnRootRightUp(object sender, MouseButtonEventArgs e)
         {
+            ShowMenuNow();
+            e.Handled = true;
+        }
+
+        private void ShowMenuNow()
+        {
             // v2 修复: 窗口 ShowActivated=false 从不激活, WPF 自动 ContextMenu 弹不出来
             // 这里手动激活窗口再打开菜单, 关闭后把焦点还给原窗口
             _prevForeground = GetForegroundWindow();
@@ -5757,7 +5903,6 @@ namespace DeskCat
             _menu.VerticalOffset = _menuAnchor.Y;
             _menu.IsOpen = true;
             Log("右键菜单打开");
-            e.Handled = true;
         }
 
         private void AutoPet()
@@ -6074,16 +6219,23 @@ namespace DeskCat
         {
             _envTick++;
             IntPtr fg = GetForegroundWindow();
-            if (fg == _selfHwnd) fg = IntPtr.Zero;
             uint fgPid = 0;
             string fproc = "";
+            // 点到猫自己(主窗口/右键菜单/设置窗)时前台会变成自身进程, 不能把这当成"退出全屏",
+            // 否则一点猫头就被判为恢复显示. 此时沿用上一次非自身前台的判定.
+            bool selfFg = false;
             if (fg != IntPtr.Zero)
             {
                 GetWindowThreadProcessId(fg, out fgPid);
-                fproc = ProcNameOfPid(fgPid);
+                selfFg = fg == _selfHwnd || fgPid == (uint)Process.GetCurrentProcess().Id;
+                if (selfFg) fproc = _fsProc;
+                else { fproc = ProcNameOfPid(fgPid); _fsProc = fproc; _fsFg = fg; }
             }
             // —— 全屏: 前台窗口真正铺满它所在显示器 ——
-            _isFullscreen = IsFullscreenWindow(fg);
+            if (!selfFg) _isFullscreen = IsFullscreenWindow(fg);
+            else if (_fsFg == IntPtr.Zero || !IsWindowVisible(_fsFg) || !IsFullscreenWindow(_fsFg))
+                _isFullscreen = false;   // 焦点在猫身上, 但那个全屏程序已经退了/最小化了
+
             // —— 音乐: 播放器进程有 Active 音频会话(暂停/停止不触发), 连续 2 拍消失才收动作 ——
             string musicProc = null;
             if (_musicGroove)
@@ -6141,14 +6293,301 @@ namespace DeskCat
             if (wantHide != _hideLogged)
             {
                 _hideLogged = wantHide;
-                Log((wantHide ? "全屏隐藏 " : "恢复显示 ") + (fproc.Length > 0 ? fproc : "?"));
+                Log((wantHide ? "全屏贴边探头 " : "退出全屏, 准备恢复 ") + (fproc.Length > 0 ? fproc : "?"));
             }
+            try { ApplyPeekWant(wantHide && _shotPath == null); }
+            catch { }
+        }
+
+        // ---------- v10.0 全屏/手动贴边探头: 位置计算 + 缓动动画 ----------
+        // 当前窗口所在显示器的矩形(逻辑像素, 和 Window.Left/Top 同一坐标系)
+        // work=true 取工作区(扣掉任务栏), 手动拖边折叠时用, 免得猫头压在任务栏上
+        private Rect MonitorRectDip(bool work)
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double kx = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
+            double ky = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
+            WF.Screen scr = null;
             try
             {
-                if (wantHide && Visibility != Visibility.Collapsed) Visibility = Visibility.Collapsed;
-                if (!wantHide && Visibility != Visibility.Visible) Visibility = Visibility.Visible;
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero) scr = WF.Screen.FromHandle(hwnd);
             }
             catch { }
+            if (scr == null) scr = WF.Screen.PrimaryScreen;
+            var b = work ? scr.WorkingArea : scr.Bounds;
+            return new Rect(b.Left / kx, b.Top / ky, b.Width / kx, b.Height / ky);
+        }
+        private Rect MonitorBoundsDip() { return MonitorRectDip(false); }
+        private Rect MonitorWorkDip() { return MonitorRectDip(true); }
+
+        // 算出"只露猫头"的位置: 优先已经贴住的边(手动拖边/全屏), 都不沾边才按距离选
+        // 上边贴上去只能露身体, 所以只用左/右/下三条边
+        private void ComputePeekTarget(out double outL, out double outT)
+        {
+            double w = ActualWidth > 20 ? ActualWidth : 420 * _scale;
+            double h = ActualHeight > 20 ? ActualHeight : 400 * _scale;
+            Rect m = _peekManual ? MonitorWorkDip() : MonitorBoundsDip();
+            if (!_peekManual)
+            {
+                double gapL = Left - m.Left, gapR = m.Right - (Left + w), gapB = m.Bottom - (Top + h);
+                const double snap = 34;
+                if (gapL <= snap || gapR <= snap || gapB <= snap)
+                {
+                    // 已经挨着某条边(窗口被拖到边上, 或本来就摆在那里): 取挨得最深的那条
+                    _peekEdge = 2;
+                    double best = double.MaxValue;
+                    if (gapL <= snap && gapL < best) { best = gapL; _peekEdge = 0; }
+                    if (gapR <= snap && gapR < best) { best = gapR; _peekEdge = 1; }
+                    if (gapB <= snap && gapB < best) { best = gapB; _peekEdge = 2; }
+                }
+                else
+                {
+                    double cx = Left + w * 0.5, cy = Top + h * 0.5;
+                    double dL = Math.Abs(cx - m.Left), dR = Math.Abs(m.Right - cx), dB = Math.Abs(m.Bottom - cy);
+                    double dT = Math.Abs(cy - m.Top);
+                    _peekEdge = 2;
+                    if (dT <= Math.Min(Math.Min(dL, dR), dB))
+                    {
+                        // 贴顶只能露出身体, 没法探头: 改贴最近的一条竖边
+                        _peekEdge = dL <= dR ? 0 : 1;
+                    }
+                    else if (dL <= dR && dL <= dB) _peekEdge = 0;
+                    else if (dR <= dB) _peekEdge = 1;
+                }
+            }
+            // 只露一个头"偷偷看": 柒嘿耳朵在 root y 63, 眼睛 130~170, 嘴巴 181, 下巴 210
+            // 下边只露到鼻子上沿(180), 嘴和身体都藏在屏幕外; 左右用 head 区域裁切, 身体整体裁掉
+            double headH = 180 * _scale;   // 下边: 可见高度(耳朵到眼睛/鼻子上沿)
+            double l = Left, t = Top;
+            if (_peekEdge == 2)
+            {
+                t = m.Bottom - headH;
+                l = Math.Max(m.Left + 2, Math.Min(Left, m.Right - w - 2));
+            }
+            else if (_peekEdge == 1)
+            {
+                // 右边: 脑袋逆时针横过来, 屏内留耳朵+眼睛; 鼻子那半在屏幕外
+                l = m.Right - 190 * _scale;
+                t = Math.Max(m.Top + 2, Math.Min(Top, m.Bottom - h - 2));
+            }
+            else
+            {
+                // 左边: 顺时针横过来, 同理留耳朵+眼睛
+                l = m.Left - 246 * _scale;
+                t = Math.Max(m.Top + 2, Math.Min(Top, m.Bottom - h - 2));
+            }
+            outL = l; outT = t;
+        }
+
+        // 缓动: 轻微回弹的 ease-out-back, 探头/缩回都带一点"弹"的活气
+        private static double EaseOutBackSoft(double p)
+        {
+            const double s = 1.10;
+            double u = p - 1;
+            return 1 + (s + 1) * u * u * u + s * u * u;
+        }
+
+        // v10.1 手动贴边: 拖动松手时如果猫正贴着屏幕左/右/下边, 自动缩进去只露猫头
+        // 展开时停在"全身刚好贴住这条边"的位置, 点一下就从这里滑出来
+        private bool TryManualEdgePeek()
+        {
+            if (_peekPhase != PeekPhase.Normal && _peekPhase != PeekPhase.Full) return false;
+            double w = ActualWidth > 20 ? ActualWidth : 420 * _scale;
+            double h = ActualHeight > 20 ? ActualHeight : 400 * _scale;
+            Rect m = MonitorWorkDip();   // 手动贴边按工作区算, 猫头不会压住任务栏
+            double gapL = Left - m.Left;
+            double gapR = m.Right - (Left + w);
+            double gapB = m.Bottom - (Top + h);
+            const double snap = 34;      // 离边缘 34 逻辑像素以内就算贴边
+            double best = snap;
+            int edge = -1;
+            if (gapL <= best) { best = gapL; edge = 0; }
+            if (gapR <= best) { best = gapR; edge = 1; }
+            if (gapB <= best) { best = gapB; edge = 2; }
+            if (edge < 0) return false;   // 没贴边/只贴了顶边(顶边露不出头), 不触发
+            double bl = Left, bt = Top;
+            if (edge == 0) bl = m.Left;
+            else if (edge == 1) bl = m.Right - w;
+            else bt = m.Bottom - h;
+            _peekBaseL = Math.Max(m.Left, Math.Min(bl, m.Right - w));
+            _peekBaseT = Math.Max(m.Top, Math.Min(bt, m.Bottom - h));
+            _peekEdge = edge;
+            _peekManual = true;
+            StartPeekAnim(true);
+            Log("手动贴边探头 edge=" + edge);
+            return true;
+        }
+
+        // toPeek=true: 滑到边上只露头; false: 滑回原位露全身
+        private void StartPeekAnim(bool toPeek)
+        {
+            double w = ActualWidth > 20 ? ActualWidth : 420 * _scale;
+            double h = ActualHeight > 20 ? ActualHeight : 400 * _scale;
+            _peekFromL = Left; _peekFromT = Top;
+            if (toPeek)
+            {
+                // 收起正在显示的气泡/角标, 只留猫头
+                _meowUntil = -10;
+                // 只有从正常状态进入、且不是手动拖边(手动时原位就是"贴边全身"的位置)才记原位;
+                // 中途反向恢复不能把动画中的位置当原位
+                if (_peekPhase == PeekPhase.Normal && !_peekManual) { _peekBaseL = Left; _peekBaseT = Top; }
+                double l, t;
+                ComputePeekTarget(out l, out t);
+                _peekToL = l; _peekToT = t;
+                _peekDur = 0.44;
+            }
+            else
+            {
+                Rect m = MonitorBoundsDip();
+                _peekToL = Math.Max(m.Left - w + 90 * _scale, Math.Min(_peekBaseL, m.Right - 90 * _scale));
+                _peekToT = Math.Max(m.Top, Math.Min(_peekBaseT, m.Bottom - 80 * _scale));
+                _peekDur = 0.40;
+            }
+            _peekT = 0;
+            _peekPhase = toPeek ? PeekPhase.ToPeek : PeekPhase.ToFull;
+            _peekFullAt = _now;
+            // 贴边时只留猫头可见(下边留窗口顶部一条, 左右留头所在区域), 展开时恢复整只
+            ApplyPeekClip(toPeek);
+            Log((toPeek ? "贴边探头 " : "展开全身 ") + "edge=" + _peekEdge
+                + " (" + _peekToL.ToString("0") + "," + _peekToT.ToString("0") + ")");
+        }
+
+        // 贴边时只留一个猫头: 给外层套矩形裁剪, 身体/椅子/键盘/气泡整体透明;
+        // 被裁掉的区域不参与命中测试, 鼠标点击会直接穿透, 不挡桌面/任务栏操作
+        // 当前是否处于「只露一个头」的探头状态
+        private bool IsPeekingNow
+        {
+            get { return _peekPhase == PeekPhase.Peek || _peekPhase == PeekPhase.ToPeek; }
+        }
+
+        // 贴边只露头: 把身体/椅子/键盘/工牌等全部藏起来(只留 _headGroup), 展开时原样恢复
+        private List<UIElement> _peekHiddenNodes;
+        private void HideBodyForPeek(bool on)
+        {
+            if (on)
+            {
+                if (_peekHiddenNodes != null || _root == null) return;
+                _peekHiddenNodes = new List<UIElement>();
+                foreach (UIElement e in _root.Children)
+                {
+                    if (e == _catGroup) continue;
+                    if (e == null || e.Visibility != Visibility.Visible) continue;
+                    e.Visibility = Visibility.Hidden;
+                    _peekHiddenNodes.Add(e);
+                }
+                if (_catGroup != null)
+                {
+                    foreach (UIElement e in _catGroup.Children)
+                    {
+                        if (e == _headGroup) continue;
+                        if (e == null || e.Visibility != Visibility.Visible) continue;
+                        e.Visibility = Visibility.Hidden;
+                        _peekHiddenNodes.Add(e);
+                    }
+                }
+            }
+            else
+            {
+                if (_peekHiddenNodes == null) return;
+                foreach (var e in _peekHiddenNodes) e.Visibility = Visibility.Visible;
+                _peekHiddenNodes = null;
+            }
+        }
+
+        private void ApplyPeekClip(bool on)
+        {
+            if (_outerGrid == null) return;
+            if (!on)
+            {
+                _outerGrid.Clip = null; _peekClip = null; _peekClipRot = null;
+                HideBodyForPeek(false);
+                if (_chip != null) _chip.Visibility = _chipShow ? Visibility.Visible : Visibility.Collapsed;
+                return;
+            }
+            // 贴边只露头: 身体/椅子/工牌这些一律不画, 否则会从头旁边探出来
+            HideBodyForPeek(true);
+            // 贴边只露头: 天气角标一起藏起来
+            if (_chip != null) _chip.Visibility = Visibility.Collapsed;
+            double w = ActualWidth > 20 ? ActualWidth : 420 * _scale;
+            if (_peekEdge == 2)
+            {
+                // 下边: 只留窗口顶部一条(耳朵到鼻子), 任务栏区域不会露出身体
+                _peekClipRot = null;
+                _peekClip = new RectangleGeometry(new Rect(0, 0, w, 182 * _scale));
+            }
+            else
+            {
+                // 左右: 身体/椅子已经整块隐藏, 只剩头组, 不用再裁(90° 旋转也不会切到耳朵)
+                _peekClipRot = null;
+                _peekClip = null;
+            }
+            _outerGrid.Clip = _peekClip;
+        }
+
+        // 全屏状态的开关: 需要躲就滑到边上探头, 不需要就滑回原位
+        private void ApplyPeekWant(bool want)
+        {
+            if (want == _peekWant) return;
+            _peekWant = want;
+            if (want)
+            {
+                if (_peekPhase == PeekPhase.Normal || _peekPhase == PeekPhase.ToFull) StartPeekAnim(true);
+            }
+            else
+            {
+                // 手动拖边折叠的探头不归全屏管: 退出全屏时保持原样, 等用户自己点开
+                if (!_peekManual && _peekPhase != PeekPhase.Normal) StartPeekAnim(false);
+            }
+        }
+
+        // 每帧驱动贴边动画
+        private void UpdatePeek(double dt)
+        {
+            if (_peekPhase == PeekPhase.ToPeek || _peekPhase == PeekPhase.ToFull)
+            {
+                _peekT += dt / _peekDur;
+                double p = Math.Min(1.0, _peekT);
+                double e = EaseOutBackSoft(p);
+                Left = _peekFromL + (_peekToL - _peekFromL) * e;
+                Top = _peekFromT + (_peekToT - _peekFromT) * e;
+                if (p >= 1)
+                {
+                    Left = _peekToL; Top = _peekToT;
+                    bool landed = _peekPhase == PeekPhase.ToPeek;
+                    // 滑回原位后: 还在全屏里(玩家点了猫头)就是 Full, 全屏结束则彻底回到 Normal
+                    _peekPhase = landed ? PeekPhase.Peek : (_peekWant ? PeekPhase.Full : PeekPhase.Normal);
+                    if (landed)
+                    {
+                        _bobV = Math.Min(1.2, _bobV + 0.45);
+                        _earTwLV = 1; _earTwRV = 1;
+                    }
+                    else if (_peekPhase == PeekPhase.Full)
+                    {
+                        _peekFullAt = _now;
+                        _tailWag = 1;
+                        EyeShock(0.28);
+                    }
+                }
+                return;
+            }
+            // 露出全身后长期没人理就自动缩回, 免得一直挡着游戏
+            if (_peekPhase == PeekPhase.Full && _peekWant)
+            {
+                POINT cp;
+                bool over = false;
+                if (GetCursorPos(out cp))
+                {
+                    try
+                    {
+                        Point lp = _root.PointFromScreen(new Point(cp.X, cp.Y));
+                        over = lp.X >= 0 && lp.Y >= 0 && lp.X <= _root.ActualWidth && lp.Y <= _root.ActualHeight;
+                    }
+                    catch { }
+                }
+                if (over || _grabMode != 0 || (_menu != null && _menu.IsOpen)) _peekFullAt = _now;
+                else if (_now - _peekFullAt > 15) StartPeekAnim(true);
+            }
         }
         private bool ShouldHideFor(string proc)
         {
@@ -6357,6 +6796,18 @@ namespace DeskCat
                         _forwardTarget = hit;
                         _forwardButton = msg == 0x201 ? 0 : 1;
                     }
+                    // v10.0/10.1 露全身时点猫身上以外的地方 -> 立刻缩回探头, 不挡游戏/桌面
+                    bool peekOpen = _peekPhase == PeekPhase.Full
+                        || (_peekManual && _peekPhase == PeekPhase.Normal);
+                    if (msg == 0x201 && peekOpen
+                        && root != _selfHwnd && !_panelHandles.Contains(root))
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            if (_peekPhase == PeekPhase.Full
+                                || (_peekManual && _peekPhase == PeekPhase.Normal)) StartPeekAnim(true);
+                        }));
+                    }
                 }
                 if (msg == 0x202 || msg == 0x205) // 左/右键松开: 转发给同一功能窗口
                 {
@@ -6484,6 +6935,8 @@ namespace DeskCat
 
         private void ShowBubble(string text, double dur)
         {
+            // 贴边探头时只露一个头, 不弹气泡(否则头顶冒出大白块就不像偷偷看了)
+            if (IsPeekingNow) return;
             _meowText.Text = text;
             _meowUntil = _now + dur;
             _meowStart = _now;
@@ -6928,7 +7381,8 @@ namespace DeskCat
                 _chipText.Text = "天气获取失败 点击重试";
             else
                 _chipText.Text = "天气获取中…";
-            if (_chip != null) _chip.Visibility = _chipShow ? Visibility.Visible : Visibility.Collapsed;
+            // 贴边探头时只留猫头, 天气角标也一起收起来
+            if (_chip != null) _chip.Visibility = (_chipShow && !IsPeekingNow) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void ShowForecast()
@@ -7244,6 +7698,9 @@ namespace DeskCat
             }
             _prevLBtn = lBtn; _prevRBtn = rBtn;
 
+            // v10.0 全屏贴边探头的位置动画(放在拖动之前: 拖动中 peeking 只做自动缩回判定)
+            UpdatePeek(dt);
+
             // 拖动/摸头: 轮询光标驱动, 不依赖WPF鼠标捕获与事件路由
             if (_grabMode != 0)
             {
@@ -7307,6 +7764,18 @@ namespace DeskCat
             _earTwRV *= Math.Exp(-dt * 7);
             _earTwL.Angle = 7 * _earTwLV * Math.Sin(_now * 38);
             _earTwR.Angle = -7 * _earTwRV * Math.Sin(_now * 38);
+            // v10.2 贴边偷看: 小脑袋轻轻歪来歪去, 像躲在边上偷偷观察
+            double peekTiltT = _peekPhase == PeekPhase.Peek ? Math.Sin(_now * 1.55) * 4.5 : 0;
+            if (_peekTilt != null) _peekTilt.Angle += (peekTiltT - _peekTilt.Angle) * (1 - Math.Exp(-dt * 5));
+            // v10.6 贴边时脑袋横过来: 右边逆时针 90°, 左边顺时针 90°(耳朵朝屏内, 鼻子朝屏外)
+            double peekSideT = 0;
+            if (_peekPhase == PeekPhase.Peek || _peekPhase == PeekPhase.ToPeek)
+            {
+                if (_peekEdge == 1) peekSideT = -90;
+                else if (_peekEdge == 0) peekSideT = 90;
+            }
+            if (_peekSide != null) _peekSide.Angle += (peekSideT - _peekSide.Angle) * (1 - Math.Exp(-dt * 6));
+            if (_peekClipRot != null && _peekSide != null) _peekClipRot.Angle = _peekSide.Angle;
 
             // 连续打字超过阈值(可调, 默认10秒)后开始烦躁; 0=关闭
             double continuous = (_now - _lastKeyActivity < 1.5) ? _now - _burstStart : 0;
@@ -8294,7 +8763,10 @@ namespace DeskCat
             try
             {
                 var sb = new StringBuilder();
-                sb.Append(string.Format(CultureInfo.InvariantCulture, "x={0};y={1};scale={2}", Left, Top, _scale));
+                // 贴边探头时窗口在屏幕外, 存的是"点开后"的位置, 免得重启后猫停在屏幕边上
+                double saveL = _peekPhase == PeekPhase.Normal ? Left : _peekBaseL;
+                double saveT = _peekPhase == PeekPhase.Normal ? Top : _peekBaseT;
+                sb.Append(string.Format(CultureInfo.InvariantCulture, "x={0};y={1};scale={2}", saveL, saveT, _scale));
                 sb.Append(";debug=" + (_debugOn ? "1" : "0"));
                 sb.Append(";skipver=" + _skipVer);
                 sb.Append(";chip=" + (_chipShow ? "1" : "0"));
@@ -8361,6 +8833,7 @@ namespace DeskCat
             _scale = s;
             _layoutScale.ScaleX = s; _layoutScale.ScaleY = s;
             UpdateOverlayLayout();
+            if (_peekPhase == PeekPhase.Peek || _peekPhase == PeekPhase.ToPeek) ApplyPeekClip(true);
             SaveSettings();
             SyncMenuChecks();
         }
@@ -8368,6 +8841,9 @@ namespace DeskCat
         private void ResetPosition()
         {
             UpdateLayout();
+            // 回到默认位置时退出探头状态, 否则贴边动画会把窗口又拉回屏幕外
+            _peekPhase = PeekPhase.Normal; _peekManual = false;
+            ApplyPeekClip(false);
             var wa = SystemParameters.WorkArea;
             Left = wa.Right - ActualWidth - 6;
             Top = wa.Bottom - ActualHeight - 2;
