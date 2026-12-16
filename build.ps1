@@ -40,8 +40,12 @@ foreach ($r in $refs) { $argList += ('/reference:"' + $r + '"') }
 # Embed the app icon (same code-point-built Chinese name) when present
 $icoPath = Join-Path $root ($exeName -replace '\.exe$', '.ico')
 if (Test-Path $icoPath) { $argList += ('/win32icon:"' + $icoPath + '"') }
-$maidArtPath = Join-Path $root 'assets\maid_art.png'
-if (Test-Path $maidArtPath) { $argList += ('/resource:"' + $maidArtPath + '",maid_art.png') }
+$assetsDir = Join-Path $root 'assets'
+if (Test-Path $assetsDir) {
+  Get-ChildItem -LiteralPath $assetsDir -Filter 'maid*.png' -File | ForEach-Object {
+    $argList += ('/resource:"' + $_.FullName + '",' + $_.Name)
+  }
+}
 $argList += ('"' + (Join-Path $build 'Program.cs') + '"')
 
 Write-Host 'Compiling...'
