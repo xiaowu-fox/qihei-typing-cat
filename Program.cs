@@ -444,6 +444,8 @@ namespace DeskCat
         private Canvas _skinBack, _skinBody, _skinHead, _skinProp;
         private Canvas _whiskerLayer;
         private Image _maidArt;
+        private Canvas _maidFx;
+        private Canvas _maidSleepFx, _maidHappyFx;
         private bool _maid;
         private static readonly SolidColorBrush MaidSkinBrush = new SolidColorBrush(Color.FromRgb(255, 227, 214));
         private static readonly SolidColorBrush MaidSkinEdgeBrush = new SolidColorBrush(Color.FromRgb(232, 185, 168));
@@ -453,6 +455,16 @@ namespace DeskCat
         private static readonly SolidColorBrush MaidLaceBrush = new SolidColorBrush(Color.FromRgb(222, 216, 219));
         private static readonly SolidColorBrush MaidGoldBrush = new SolidColorBrush(Color.FromRgb(245, 190, 74));
         private static readonly SolidColorBrush MaidMouthBrush = new SolidColorBrush(Color.FromRgb(198, 105, 116));
+        private static readonly LinearGradientBrush MaidLidBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1),
+            GradientStops =
+            {
+                new GradientStop(Color.FromRgb(253, 224, 210), 0),
+                new GradientStop(Color.FromRgb(248, 196, 176), 1)
+            }
+        };
         private SolidColorBrush _strapBrush;
         private Canvas _chairCanvas, _chairLayer, _badgeCanvas, _kbCanvas;
         // v7.8 键鼠模型无级缩放
@@ -770,6 +782,9 @@ namespace DeskCat
             };
             RenderOptions.SetBitmapScalingMode(_maidArt, BitmapScalingMode.HighQuality);
             _root.Children.Add(_maidArt);
+            _maidFx = new Canvas { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            _root.Children.Add(_maidFx);
+            BuildMaidFaceFx();
 
             // v7.0 身体体积渐变(基于玄猫黑派生亮/暗部)
             _bodyVol = MakeBodyVol(DefFurHei);
@@ -1743,6 +1758,50 @@ namespace DeskCat
             return null;
         }
 
+        // 高清立绘的睡眠/开心表情覆盖层: 用肤色盖住原画睁眼, 再绘制闭眼弧线
+        private void BuildMaidFaceFx()
+        {
+            _maidSleepFx = new Canvas { Opacity = 0 };
+            _maidHappyFx = new Canvas { Opacity = 0 };
+            _maidFx.Children.Add(_maidSleepFx);
+            _maidFx.Children.Add(_maidHappyFx);
+
+            // 源图 1000x909, 显示区域 330x300, 左上角 (48,82)
+            double sx = 330.0 / 1000.0, sy = 300.0 / 909.0;
+            var eyes = new[]
+            {
+                new { Cx = 48 + 421 * sx, Cy = 82 + 315 * sy, Outer = -1 },
+                new { Cx = 48 + 568 * sx, Cy = 82 + 303 * sy, Outer = 1 }
+            };
+            var lineBrush = new SolidColorBrush(Color.FromRgb(88, 55, 52));
+
+            foreach (var eye in eyes)
+            {
+                foreach (Canvas group in new[] { _maidSleepFx, _maidHappyFx })
+                {
+                    MaidEllipse(group, eye.Cx - 20, eye.Cy - 16, 40, 32, MaidLidBrush);
+                }
+
+                MaidPath(_maidSleepFx,
+                    string.Format(CultureInfo.InvariantCulture,
+                        "M {0:0.##},{1:0.##} Q {2:0.##},{3:0.##} {4:0.##},{5:0.##}",
+                        eye.Cx - 11, eye.Cy + 1, eye.Cx, eye.Cy + 7, eye.Cx + 11, eye.Cy + 1),
+                    null, lineBrush, 2.2);
+                MaidPath(_maidSleepFx,
+                    string.Format(CultureInfo.InvariantCulture,
+                        "M {0:0.##},{1:0.##} L {2:0.##},{3:0.##}",
+                        eye.Cx + eye.Outer * 9, eye.Cy + 2,
+                        eye.Cx + eye.Outer * 13, eye.Cy - 1),
+                    null, lineBrush, 1.7);
+
+                MaidPath(_maidHappyFx,
+                    string.Format(CultureInfo.InvariantCulture,
+                        "M {0:0.##},{1:0.##} Q {2:0.##},{3:0.##} {4:0.##},{5:0.##}",
+                        eye.Cx - 11, eye.Cy + 3, eye.Cx, eye.Cy - 8, eye.Cx + 11, eye.Cy + 3),
+                    null, lineBrush, 2.4);
+            }
+        }
+
         private void ApplySkin(string id, bool save)
         {
             if (Array.IndexOf(SkinIds, id) < 0) id = "default";
@@ -1758,6 +1817,7 @@ namespace DeskCat
             _cuffL.Opacity = 0; _cuffR.Opacity = 0;
             _maid = false;
             if (_maidArt != null) _maidArt.Visibility = Visibility.Collapsed;
+            if (_maidFx != null) _maidFx.Visibility = Visibility.Collapsed;
             if (_groundShadow != null) _groundShadow.Visibility = Visibility.Visible;
             if (_chairLayer != null) _chairLayer.Visibility = Visibility.Visible;
             if (_whiskerLayer != null) _whiskerLayer.Visibility = Visibility.Visible;
@@ -1806,7 +1866,9 @@ namespace DeskCat
                     _kbCanvas.Visibility = Visibility.Collapsed;
                     _mainMouse.Visibility = Visibility.Collapsed;
                     _maidArt.Visibility = Visibility.Visible;
-                    _maidArt.RenderTransform = CombineTransform(_catLeanRot, _catBob);
+                    _maidFx.Visibility = Visibility.Visible;
+                    _maidArt.RenderTransform = CombineTransform(_catBob);
+                    _maidFx.RenderTransform = CombineTransform(_catBob);
                     break;
                 case "kuro":
                     // v5.0 极简 kurocat 风: 无椅无工牌, 肚皮竖线, 3D 透视键盘, 空格绿闪
@@ -8205,6 +8267,11 @@ namespace DeskCat
             _sleepL.Opacity = (sleepEyes && !masked) ? _blanketT : 0; _sleepR.Opacity = (sleepEyes && !masked) ? _blanketT : 0;
             _happyL.Opacity = masked ? 0 : _happy; _happyR.Opacity = masked ? 0 : _happy;
             _blushL.Opacity = 0.5 * _happy; _blushR.Opacity = 0.5 * _happy;
+            if (_maid)
+            {
+                if (_maidSleepFx != null) _maidSleepFx.Opacity = (!masked && sleepEyes) ? _blanketT : 0;
+                if (_maidHappyFx != null) _maidHappyFx.Opacity = (!masked && happyEyes) ? _happy : 0;
+            }
 
             // 爱心上浮
             for (int i = _hearts.Count - 1; i >= 0; i--)
