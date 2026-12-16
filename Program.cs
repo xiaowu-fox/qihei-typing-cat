@@ -223,6 +223,7 @@ namespace DeskCat
         private Canvas _armGroup; private Ellipse _capL, _capR; private ShapePath _seamL, _seamR;
         private double _armVis;
         private ShapePath _clawL, _clawR;
+        private ShapePath _fingerL, _fingerR;
         private static readonly Point ShoulderL = new Point(154, 224);
         private static readonly Point ShoulderR = new Point(258, 224);
         private static readonly Point RestArmL = new Point(146, 276);
@@ -441,6 +442,17 @@ namespace DeskCat
         // ---------- 职业皮肤 ----------
         private string _skin = "default";
         private Canvas _skinBack, _skinBody, _skinHead, _skinProp;
+        private Canvas _whiskerLayer;
+        private Image _maidArt;
+        private bool _maid;
+        private static readonly SolidColorBrush MaidSkinBrush = new SolidColorBrush(Color.FromRgb(255, 227, 214));
+        private static readonly SolidColorBrush MaidSkinEdgeBrush = new SolidColorBrush(Color.FromRgb(232, 185, 168));
+        private static readonly SolidColorBrush MaidHairBrush = new SolidColorBrush(Color.FromRgb(20, 20, 25));
+        private static readonly SolidColorBrush MaidDressBrush = new SolidColorBrush(Color.FromRgb(24, 24, 30));
+        private static readonly SolidColorBrush MaidWhiteBrush = new SolidColorBrush(Color.FromRgb(250, 247, 246));
+        private static readonly SolidColorBrush MaidLaceBrush = new SolidColorBrush(Color.FromRgb(222, 216, 219));
+        private static readonly SolidColorBrush MaidGoldBrush = new SolidColorBrush(Color.FromRgb(245, 190, 74));
+        private static readonly SolidColorBrush MaidMouthBrush = new SolidColorBrush(Color.FromRgb(198, 105, 116));
         private SolidColorBrush _strapBrush;
         private Canvas _chairCanvas, _chairLayer, _badgeCanvas, _kbCanvas;
         // v7.8 键鼠模型无级缩放
@@ -745,6 +757,20 @@ namespace DeskCat
             shadowGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 1));
             _groundShadow = new Ellipse { Width = 208, Height = 25, Fill = shadowGrad, Margin = new Thickness(102, 333, 0, 0) };
             _root.Children.Add(_groundShadow);
+
+            // v11.0 黑猫女仆高清立绘皮肤(整图包含椅/键鼠, 启用时隐藏旧矢量场景)
+            _maidArt = new Image
+            {
+                Width = 330,
+                Height = 300,
+                Margin = new Thickness(48, 82, 0, 0),
+                Source = LoadMaidArt(),
+                Visibility = Visibility.Collapsed,
+                RenderTransformOrigin = new Point(0.5, 0.82)
+            };
+            RenderOptions.SetBitmapScalingMode(_maidArt, BitmapScalingMode.HighQuality);
+            _root.Children.Add(_maidArt);
+
             // v7.0 身体体积渐变(基于玄猫黑派生亮/暗部)
             _bodyVol = MakeBodyVol(DefFurHei);
             _kBodyVol = MakeBodyVol(DefFurKuro);
@@ -915,12 +941,14 @@ namespace DeskCat
             _headGroup.Children.Add(_blushL); _headGroup.Children.Add(_blushR);
 
             // 胡须(v4.3 宣传图同款: 白色长须三对, 伸出脸廓)
+            _whiskerLayer = new Canvas();
+            _headGroup.Children.Add(_whiskerLayer);
             string[] wl = { "M 150,158 L 108,150", "M 150,168 L 106,168", "M 150,178 L 110,186",
                             "M 262,158 L 304,150", "M 262,168 L 306,168", "M 262,178 L 302,186" };
             for (int i = 0; i < 6; i++)
             {
                 var ws = new ShapePath { Data = Geometry.Parse(wl[i]), Stroke = new SolidColorBrush(Color.FromRgb(232, 232, 232)), StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-                _headGroup.Children.Add(ws);
+                _whiskerLayer.Children.Add(ws);
             }
 
             // v5.5 鼻子/嘴/舌头按用户要求取消显示(对象保留, 不再加入头部组)
@@ -1068,7 +1096,10 @@ namespace DeskCat
             // 粉肉垫(掌垫+三趾垫, 抬爪/按压抬起瞬间可见)
             _clawL = new ShapePath { Fill = _padBrush, Opacity = 0 };
             _clawR = new ShapePath { Fill = _padBrush, Opacity = 0 };
+            _fingerL = new ShapePath { Stroke = MaidSkinEdgeBrush, StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Opacity = 0 };
+            _fingerR = new ShapePath { Stroke = MaidSkinEdgeBrush, StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Opacity = 0 };
             _armGroup.Children.Add(_clawL); _armGroup.Children.Add(_clawR);
+            _armGroup.Children.Add(_fingerL); _armGroup.Children.Add(_fingerR);
             _root.Children.Add(_armGroup);
             BuildKuroScene();
 
@@ -1304,8 +1335,8 @@ namespace DeskCat
             {
                 _furBrush.Color = fur;
                 ((SolidColorBrush)_furGrad).Color = fur;
-                _sleeveBrush.Color = fur;
-                _sleeveEdge.Color = fur;
+                _sleeveBrush.Color = _maid ? MaidDressBrush.Color : fur;
+                _sleeveEdge.Color = _maid ? MaidWhiteBrush.Color : fur;
             }
             // v7.0 同步刷新身体体积渐变(自定义毛色时保持明暗层次)
             PaintVol(_bodyVol, fur);
@@ -1406,7 +1437,9 @@ namespace DeskCat
             {
                 sb.AppendLine("==== 黑色打字猫 代码诊断 ====");
                 sb.AppendLine("软件版本: v" + AppVer + "    作者: XIAO-WU");
-                sb.AppendLine("当前皮肤: " + (_kuro ? "呆猫(kuro)" : "柒嘿(default)") + "    状态: " + (_catState == 1 ? "睡觉" : "清醒"));
+                int diagSkinIndex = Array.IndexOf(SkinIds, _skin);
+                string diagSkinName = diagSkinIndex >= 0 ? SkinNames[diagSkinIndex] : _skin;
+                sb.AppendLine("当前皮肤: " + diagSkinName + "(" + _skin + ")    状态: " + (_catState == 1 ? "睡觉" : "清醒"));
                 sb.AppendLine("运行时长: " + FmtDur(_now));
                 sb.AppendLine();
                 sb.AppendLine("---- 运行环境 ----");
@@ -1648,8 +1681,8 @@ namespace DeskCat
         }
 
         // ---------- 职业皮肤 ----------
-        private static readonly string[] SkinIds = { "default", "kuro" };
-        private static readonly string[] SkinNames = { "柒嘿", "呆猫" };
+        private static readonly string[] SkinIds = { "default", "kuro", "maid" };
+        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "黑猫女仆" };
 
         // 圆框/方框眼镜(上班族/学生/程序员共用)
         private void AddGlasses(Brush frame, bool square)
@@ -1667,6 +1700,49 @@ namespace DeskCat
             _skinHead.Children.Add(new ShapePath { Data = Geometry.Parse("M 199,148 Q 207,143 215,148 M 163,148 L 150,144 M 251,148 L 264,144"), Stroke = frame, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round });
         }
 
+        private static BitmapImage LoadMaidArt()
+        {
+            try
+            {
+                var asm = System.Reflection.Assembly.GetExecutingAssembly();
+                foreach (string name in asm.GetManifestResourceNames())
+                {
+                    if (name.EndsWith("maid_art.png", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using (Stream rs = asm.GetManifestResourceStream(name))
+                        {
+                            if (rs == null) break;
+                            var bmp = new BitmapImage();
+                            bmp.BeginInit();
+                            bmp.CacheOption = BitmapCacheOption.OnLoad;
+                            bmp.StreamSource = rs;
+                            bmp.EndInit();
+                            bmp.Freeze();
+                            return bmp;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string file = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "maid_art.png");
+                if (File.Exists(file))
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.UriSource = new Uri(file, UriKind.Absolute);
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    return bmp;
+                }
+            }
+            catch { }
+            return null;
+        }
+
         private void ApplySkin(string id, bool save)
         {
             if (Array.IndexOf(SkinIds, id) < 0) id = "default";
@@ -1680,6 +1756,20 @@ namespace DeskCat
             _sleeveBrush.Color = Color.FromRgb(24, 24, 26);
             _sleeveEdge.Color = Color.FromRgb(24, 24, 26);
             _cuffL.Opacity = 0; _cuffR.Opacity = 0;
+            _maid = false;
+            if (_maidArt != null) _maidArt.Visibility = Visibility.Collapsed;
+            if (_groundShadow != null) _groundShadow.Visibility = Visibility.Visible;
+            if (_chairLayer != null) _chairLayer.Visibility = Visibility.Visible;
+            if (_whiskerLayer != null) _whiskerLayer.Visibility = Visibility.Visible;
+            if (_pawL != null)
+            {
+                _pawL.Fill = _furGrad;
+                _pawR.Fill = _furGrad;
+                _pawL.Stroke = null;
+                _pawR.Stroke = null;
+                _toesL.Fill = _furGrad;
+                _toesR.Fill = _furGrad;
+            }
             // v5.0 皮肤复位: 椅/挂绳/工牌/键盘变换/空格色
             _kuro = false;
             _chairCanvas.Visibility = Visibility.Visible;
@@ -1706,6 +1796,18 @@ namespace DeskCat
             var red = new SolidColorBrush(Color.FromRgb(212, 52, 52));
             switch (id)
             {
+                case "maid":
+                    // v11.0 高清立绘女仆: 整图包含角色、椅子、键盘和鼠标, 隐藏旧矢量场景
+                    _maid = true;
+                    _groundShadow.Visibility = Visibility.Collapsed;
+                    _chairLayer.Visibility = Visibility.Collapsed;
+                    _catGroup.Visibility = Visibility.Collapsed;
+                    _armGroup.Visibility = Visibility.Collapsed;
+                    _kbCanvas.Visibility = Visibility.Collapsed;
+                    _mainMouse.Visibility = Visibility.Collapsed;
+                    _maidArt.Visibility = Visibility.Visible;
+                    _maidArt.RenderTransform = CombineTransform(_catLeanRot, _catBob);
+                    break;
                 case "kuro":
                     // v5.0 极简 kurocat 风: 无椅无工牌, 肚皮竖线, 3D 透视键盘, 空格绿闪
                     _kuro = true;
@@ -1732,6 +1834,169 @@ namespace DeskCat
             ApplyCustomColors();
             ApplyFaceShape();
             if (save) { SaveSettings(); Log("换职业皮肤 " + id); SyncMenuChecks(); }
+        }
+
+        // ---------- v11.0 黑猫女仆皮肤矢量层 ----------
+        private static ShapePath MaidPath(Canvas layer, string data, Brush fill, Brush stroke = null, double thickness = 0)
+        {
+            var p = new ShapePath
+            {
+                Data = Geometry.Parse(data),
+                Fill = fill,
+                Stroke = stroke,
+                StrokeThickness = thickness,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round
+            };
+            layer.Children.Add(p);
+            return p;
+        }
+
+        private static Ellipse MaidEllipse(Canvas layer, double x, double y, double w, double h, Brush fill, Brush stroke = null, double thickness = 0)
+        {
+            var e = new Ellipse
+            {
+                Width = w,
+                Height = h,
+                Fill = fill,
+                Stroke = stroke,
+                StrokeThickness = thickness,
+                Margin = new Thickness(x, y, 0, 0)
+            };
+            layer.Children.Add(e);
+            return e;
+        }
+
+        private static void MaidBow(Canvas layer, double cx, double cy, double scale)
+        {
+            string left = string.Format(CultureInfo.InvariantCulture,
+                "M {0:0.##},{1:0.##} C {2:0.##},{3:0.##} {4:0.##},{5:0.##} {6:0.##},{7:0.##} C {4:0.##},{8:0.##} {2:0.##},{9:0.##} {0:0.##},{1:0.##} Z",
+                cx, cy, cx - 7 * scale, cy - 9 * scale, cx - 16 * scale, cy - 10 * scale, cx - 15 * scale, cy,
+                cy + 9 * scale, cy + 10 * scale);
+            string right = string.Format(CultureInfo.InvariantCulture,
+                "M {0:0.##},{1:0.##} C {2:0.##},{3:0.##} {4:0.##},{5:0.##} {6:0.##},{7:0.##} C {4:0.##},{8:0.##} {2:0.##},{9:0.##} {0:0.##},{1:0.##} Z",
+                cx, cy, cx + 7 * scale, cy - 9 * scale, cx + 16 * scale, cy - 10 * scale, cx + 15 * scale, cy,
+                cy + 9 * scale, cy + 10 * scale);
+            MaidPath(layer, left, MaidWhiteBrush, MaidLaceBrush, 1.4);
+            MaidPath(layer, right, MaidWhiteBrush, MaidLaceBrush, 1.4);
+            MaidEllipse(layer, cx - 3.2 * scale, cy - 3.2 * scale, 6.4 * scale, 6.4 * scale, MaidWhiteBrush, MaidLaceBrush, 1.2);
+        }
+
+        private void BuildMaidLayers()
+        {
+            BuildMaidBody();
+            BuildMaidHead();
+        }
+
+        private void BuildMaidBody()
+        {
+            var b = _skinBody;
+
+            // 脖颈与黑色连衣裙主体
+            MaidEllipse(b, 190, 181, 32, 25, MaidSkinBrush, MaidSkinEdgeBrush, 1.1);
+            MaidPath(b,
+                "M 176,190 C 153,202 138,236 133,278 C 130,304 136,321 151,328 " +
+                "C 180,338 232,338 261,328 C 276,321 282,304 279,278 " +
+                "C 274,236 259,202 236,190 C 222,183 190,183 176,190 Z",
+                MaidDressBrush, new SolidColorBrush(Color.FromRgb(15, 15, 20)), 2);
+
+            // 白色荷叶肩领
+            MaidPath(b,
+                "M 176,190 C 187,202 197,207 206,207 C 202,217 189,222 177,215 " +
+                "C 169,210 169,198 176,190 Z",
+                MaidWhiteBrush, MaidLaceBrush, 1.5);
+            MaidPath(b,
+                "M 236,190 C 225,202 215,207 206,207 C 210,217 223,222 235,215 " +
+                "C 243,210 243,198 236,190 Z",
+                MaidWhiteBrush, MaidLaceBrush, 1.5);
+
+            // 领口蝴蝶结、黑色颈带与铃铛
+            MaidPath(b, "M 190,190 Q 206,198 222,190 L 222,198 Q 206,205 190,198 Z", MaidHairBrush);
+            MaidBow(b, 206, 201, 0.72);
+            MaidEllipse(b, 201.5, 207, 9, 8, MaidGoldBrush, new SolidColorBrush(Color.FromRgb(176, 112, 28)), 1.2);
+            MaidPath(b, "M 203,211 L 209,211 M 206,214 L 206,217", null, new SolidColorBrush(Color.FromRgb(126, 78, 22)), 1.4);
+
+            // 围裙肩带
+            MaidPath(b, "M 181,199 L 191,202 L 185,253 L 174,250 Z", MaidWhiteBrush, MaidLaceBrush, 1.2);
+            MaidPath(b, "M 231,202 L 241,199 L 248,250 L 237,253 Z", MaidWhiteBrush, MaidLaceBrush, 1.2);
+
+            // 围裙主体与腰封
+            MaidPath(b,
+                "M 174,240 C 189,249 223,249 238,240 L 253,320 " +
+                "C 226,331 186,331 159,320 Z",
+                MaidWhiteBrush, MaidLaceBrush, 1.6);
+            MaidPath(b,
+                "M 170,234 Q 206,247 242,234 L 244,248 Q 206,261 168,248 Z",
+                MaidWhiteBrush, MaidLaceBrush, 1.5);
+            for (int i = 0; i < 9; i++)
+            {
+                double x = 171 + i * 8.8;
+                MaidEllipse(b, x, 244 + Math.Sin(i * 0.8) * 1.2, 8.5, 7, MaidWhiteBrush, MaidLaceBrush, 1);
+            }
+
+            // 围裙口袋和裙摆细线
+            MaidPath(b,
+                "M 190,276 Q 206,282 222,276 L 222,296 Q 206,303 190,296 Z",
+                new SolidColorBrush(Color.FromRgb(246, 243, 244)), MaidLaceBrush, 1.3);
+            MaidPath(b, "M 171,286 Q 206,297 241,286 M 166,306 Q 206,319 246,306", null, MaidLaceBrush, 1.2);
+
+            // 右侧后腰蝴蝶结
+            MaidBow(b, 247, 249, 0.9);
+        }
+
+        private void BuildMaidHead()
+        {
+            var h = _skinHead;
+
+            // 人类少女脸: 只覆盖猫头中下部, 顶部和两侧保留黑猫毛色作为发影
+            MaidPath(h,
+                "M 206,103 C 172,103 151,125 150,153 C 149,174 158,192 174,201 " +
+                "C 188,209 224,209 238,201 C 254,192 263,174 262,153 " +
+                "C 261,125 240,103 206,103 Z",
+                MaidSkinBrush, MaidSkinEdgeBrush, 1.2);
+
+            // 人类小耳朵(大部分被短发遮住, 只在发侧露出一点)
+            MaidEllipse(h, 143, 146, 15, 21, MaidSkinBrush, MaidSkinEdgeBrush, 1.1);
+            MaidEllipse(h, 254, 146, 15, 21, MaidSkinBrush, MaidSkinEdgeBrush, 1.1);
+            MaidPath(h, "M 150,153 Q 155,158 151,164 M 262,153 Q 257,158 261,164", null, MaidSkinEdgeBrush, 1.3);
+
+            // 黑色短发两侧包脸
+            MaidPath(h,
+                "M 151,136 C 141,158 143,190 157,208 C 164,217 178,215 180,204 " +
+                "C 169,188 167,164 173,141 Z",
+                MaidHairBrush);
+            MaidPath(h,
+                "M 261,136 C 271,158 269,190 255,208 C 248,217 234,215 232,204 " +
+                "C 243,188 245,164 239,141 Z",
+                MaidHairBrush);
+
+            // 刘海: 圆钝发束, 不遮挡眼睛主体
+            MaidPath(h,
+                "M 145,140 C 149,106 174,91 206,91 C 238,91 263,106 267,140 " +
+                "C 256,128 246,124 235,127 L 225,141 L 212,124 L 199,141 " +
+                "L 186,124 L 173,140 C 163,134 154,134 145,140 Z",
+                MaidHairBrush);
+            MaidPath(h, "M 177,105 C 187,99 198,98 208,100", null, new SolidColorBrush(Color.FromRgb(54, 54, 64)), 2.2);
+            MaidPath(h, "M 219,101 C 230,103 239,108 245,116", null, new SolidColorBrush(Color.FromRgb(42, 42, 50)), 1.8);
+
+            // 白色荷叶边女仆发箍
+            MaidPath(h,
+                "M 158,101 C 158,88 170,81 184,84 C 195,78 217,78 228,84 " +
+                "C 242,81 254,88 254,101 L 250,113 C 236,106 223,106 206,108 " +
+                "C 189,106 176,106 162,113 Z",
+                MaidWhiteBrush, MaidLaceBrush, 1.5);
+            for (int i = 0; i < 10; i++)
+            {
+                double x = 160 + i * 9.2;
+                MaidEllipse(h, x, 82 + Math.Sin(i * 0.9) * 1.5, 10.5, 10.5, MaidWhiteBrush, MaidLaceBrush, 1.1);
+            }
+            MaidBow(h, 160, 108, 0.82);
+            MaidBow(h, 252, 108, 0.82);
+
+            // 小巧人脸鼻嘴
+            MaidPath(h, "M 203,164 Q 206,167 209,164", null, MaidSkinEdgeBrush, 1.7);
+            MaidPath(h, "M 199,177 Q 206,184 213,177", null, MaidMouthBrush, 2.3);
         }
 
         // v7.8 键鼠模型无级缩放: 键盘以"上沿中点"为基准向下/左右涨缩(不会压到猫的肚子),
@@ -2423,7 +2688,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.2.0";
+        private const string AppVer = "1.3.0";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -3316,7 +3581,7 @@ namespace DeskCat
                 var item = new MenuItem { Header = SkinNames[i], IsCheckable = true };
                 string sid = SkinIds[i];
                 string sname = SkinNames[i];
-                Action act = delegate { ApplySkin(sid, true); ShowBubble(sid == "default" ? "回到柒嘿本体喵~" : (sid == "kuro" ? "呆猫上线喵~" : "换装完成喵！今天是" + sname + "猫"), 2.0); };
+                Action act = delegate { ApplySkin(sid, true); ShowBubble(sid == "default" ? "回到柒嘿本体喵~" : (sid == "kuro" ? "呆猫上线喵~" : (sid == "maid" ? "女仆柒嘿报到喵~" : "换装完成喵！今天是" + sname)), 2.0); };
                 Stay(item, act);
                 skinMenu.Items.Add(item);
                 _skinItems.Add(item); _skinVals.Add(sid);
@@ -5687,6 +5952,26 @@ namespace DeskCat
             return Geometry.Parse(sb.ToString());
         }
 
+        // v11.0 女仆皮肤的人手短指线: 顺着前臂方向落在圆掌前端
+        private static Geometry FingerGeo(Point p, Point s)
+        {
+            double dx = p.X - s.X, dy = p.Y - s.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 0.001) { dx = 0; dy = 1; len = 1; }
+            double ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+            var sb = new System.Text.StringBuilder();
+            foreach (double off in new[] { -5.2, 0, 5.2 })
+            {
+                double x1 = p.X + ux * 5.5 + nx * off;
+                double y1 = p.Y + uy * 5.5 + ny * off;
+                double x2 = p.X + ux * 10.5 + nx * (off + 0.8);
+                double y2 = p.Y + uy * 10.5 + ny * (off + 0.8);
+                sb.Append(string.Format(CultureInfo.InvariantCulture,
+                    "M {0:0.##},{1:0.##} L {2:0.##},{3:0.##} ", x1, y1, x2, y2));
+            }
+            return Geometry.Parse(sb.ToString());
+        }
+
         // v4.1 粉肉垫: 掌垫+三趾垫, 顺手臂方向排布(抬爪时可见)
         private static Geometry PadGeo(Point p, Point s)
         {
@@ -6472,6 +6757,8 @@ namespace DeskCat
                 foreach (UIElement e in _root.Children)
                 {
                     if (e == _catGroup) continue;
+                    // 高清女仆是整图皮肤, 贴边时保留整图并由窗口位移动画滑到屏幕边缘
+                    if (_maid && e == _maidArt) continue;
                     if (e == null || e.Visibility != Visibility.Visible) continue;
                     e.Visibility = Visibility.Hidden;
                     _peekHiddenNodes.Add(e);
@@ -7889,7 +8176,7 @@ namespace DeskCat
 
             // 摸头 / 手摸头
             bool handPet = _now < _handPetUntil;
-            _petHand.Visibility = handPet ? Visibility.Visible : Visibility.Collapsed;
+            _petHand.Visibility = (handPet && !_maid) ? Visibility.Visible : Visibility.Collapsed;
             if (handPet)
             {
                 double ph = (_now - (_handPetUntil - 2.2)) * 5.2;
@@ -7984,6 +8271,10 @@ namespace DeskCat
             _toesL.Opacity = _armVis; _toesR.Opacity = _armVis;
             _cuffL.Data = CuffGeo(_pawLPos, sL);
             _cuffR.Data = CuffGeo(_pawRPos, sR);
+            _fingerL.Data = FingerGeo(_pawLPos, sL);
+            _fingerR.Data = FingerGeo(_pawRPos, sR);
+            _fingerL.Opacity = _maid ? 0.72 : 0;
+            _fingerR.Opacity = _maid ? 0.72 : 0;
             _clawL.Data = PadGeo(_pawLPos, sL);
             _clawR.Data = PadGeo(_pawRPos, sR);
             // v5.8 按用户要求取消粉色肉垫: 任何抬爪/按压都不再露出粉猫掌, 仅保留黑色圆爪
