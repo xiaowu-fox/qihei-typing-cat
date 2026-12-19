@@ -1,0 +1,121 @@
+{
+  "version": "maid_rig_v3_all_new",
+  "generated_at": "2026-12-17",
+  "updated_at": "2026-12-19",
+  "canvas": { "width": 1200, "height": 1120 },
+  "coordinate_space": "v9_matched_perspective_wpf",
+  "note": "全部为新生成素材，无椅子。2026-12-19 更新：稳定底层拆分为去尾底层 + 同源独立摆尾；打字臂/稳定臂遮罩清理围裙花边与键帽杂边；键位锚点按新键盘实测重测并接入逐键 XY 跟手；头部双层淡入、纯眨眼帧、耳朵差分与静置生命感均已接入。",
+  "z_order": ["tail_independent", "desktop_base_notail", "head", "keyboard", "mouse", "type_arms", "mouse_arm"],
+  "runtime_layers": {
+    "stable_base": {
+      "runtime_asset": "maidv3_desktop_base_notail.png",
+      "derived_from": "maidv3_desktop_base.png",
+      "destination_top_left": [0, 420],
+      "destination_size": [1200, 723],
+      "note": "原稳定底层自带尾巴。已擦除与 maidv3_tail.png 同位同色的可见尾巴 23443 px（强一致种子 22659 px 连通域生长），身体遮挡部分完整保留；尾巴层 + 去尾底层重构原图 RGB 平均误差 0.15、alpha 不一致像素 0。",
+      "tool": "开发资料/tools/v3_tail_cut.py",
+      "checks": "90_preview/checks/tail_split"
+    },
+    "tail": {
+      "file": "20_chair_tail/v3_tail.png",
+      "runtime_asset": "maidv3_tail.png",
+      "declared_source_size": [1389, 1697],
+      "actual_png_size": [573, 700],
+      "pivot_source": [430, 1390],
+      "pivot_canvas": [815, 835],
+      "scale": 0.32,
+      "animation": "独立摆尾，0 度即原始构图；angle = sin(t*1.55) * 7.0deg，睡眠 2.2deg，摸头附加 +3.0deg。",
+      "note": "位于去尾底层之下，尾根被身体遮住，摆动不会出现双尾或破洞。"
+    },
+    "head": {
+      "file": "40_head_face/v3_head_hair.png",
+      "runtime_asset": "maidv3_head.png",
+      "source_size": [1575, 1497],
+      "pivot_source": [790, 1420],
+      "pivot_canvas": [600, 575],
+      "scale": 0.262,
+      "variants": ["maidv3_head.png", "maidv3_head_blink.png", "maidv3_head_sleep.png", "maidv3_head_happy.png", "各表情 _ear_l/_ear_r 耳朵差分"],
+      "crossfade_seconds": { "sleep": 0.16, "blink": 0.06, "ear": 0.085, "normal": 0.12 },
+      "note": "双层同尺寸贴图：底层不透明度恒 1，新图上层淡入后提交；眨眼为纯眼部差分，随机 2.1~5.7s，24% 双眨。"
+    },
+    "keyboard": {
+      "file": "10_props/v3_keyboard_perspective.png",
+      "runtime_asset": "maidv3_keyboard_cat.png",
+      "source_size": [2250, 1047],
+      "destination_top_left": [230, 810],
+      "destination_size": [640, 297.81333333333333],
+      "key_anchors": "90_preview/checks/key_anchors.json（100 个锚点，主键区手工标定 + 特殊键吸附实测键帽峰值）",
+      "key_anchors_overlay": "90_preview/checks/anchors_new_source.png",
+      "note": "旧 2100x760 锚点已废弃；光圈与逐键跟手共用 MaidV3Letters / MaidV3Keys / TryMaidV3SpecialTarget。已定稿，外观与 WPF 矩形不可改。"
+    },
+    "mouse": {
+      "runtime_asset": "maidv3_mouse_cat.png",
+      "destination_top_left": [185, 768],
+      "destination_size": [88, 88],
+      "note": "手、鼠标、左右键光圈、滚轮提示共用 _v3MouseFollowX/Y，完整跟随不可删减。已定稿。"
+    },
+    "type_arms": {
+      "left": {
+        "runtime_asset": "maidv3_type_arm_l.png",
+        "destination_top_left": [328, 570],
+        "destination_size": [265, 421],
+        "rest_fingertip_design": [390.5, 945.0]
+      },
+      "right": {
+        "runtime_asset": "maidv3_type_arm_r.png",
+        "destination_top_left": [546, 558],
+        "destination_size": [228, 463],
+        "rest_fingertip_design": [632.1, 976.0]
+      },
+      "cleanup": "90_preview/checks/clean_arms9：按素材自身 RGBA 连通域保留深色袖子 + 肩下白花边 + 白袖口 + 手部，去除夹带的围裙花边与键帽；原图备份 50_arms_hands/before_clean_v9。矩形与大小未改。"
+    },
+    "mouse_stable_arm": {
+      "runtime_asset": "maidv3_mouse_stable_arm.png",
+      "destination_top_left": [542, 554],
+      "destination_size": [236, 471],
+      "cleanup": "与打字右臂同批清理（clean_arms9）。"
+    },
+    "mouse_arm_cat": {
+      "runtime_asset": "maidv3_mouse_arm_cat.png",
+      "note": "已定稿握鼠层，外观与 WPF 矩形不可改。"
+    }
+  },
+  "key_follow": {
+    "description": "打字逐键 XY 跟手：锚点换算设计坐标后，从实测指尖静置点取比例位移并钳制，叠加在原有按键脉冲上。",
+    "gain_x": 0.50,
+    "gain_y": 0.45,
+    "clamp": { "x": 34.0, "up_y": 26.0, "down_y": 18.0 },
+    "hold_seconds": 0.30,
+    "attack_rate": 17,
+    "release_rate": 7,
+    "hand_rule": "字母沿用 QWERTASDFGZXCVB 触摸打字分工，其它键按设计 x<560 分区。",
+    "tools": ["开发资料/tools/v3_make_anchors.py", "开发资料/tools/patch_maidv3_follow.py"]
+  },
+  "transitions": {
+    "mouse_reach_rate": 7.5,
+    "incoming_layer": "Smooth(reach/0.82)",
+    "outgoing_layer": "1-Smooth((reach-0.58)/0.42)",
+    "note": "身体/键盘始终稳定，只有手臂与鼠标参与交接，真实抓帧未见整猫透明或白闪。"
+  },
+  "source_layers_original": {
+    "chair": { "enabled": false, "file": "20_chair_tail/v3_chair_cut.png" },
+    "body_dress": { "file": "30_body_clothes/v3_body_seated.png", "runtime_asset": "maidv3_body.png", "note": "现由稳定底层取代，_v3Body 折叠。" },
+    "arm_l": { "file": "50_arms_hands/v3_arm_type_l.png", "runtime_asset": "maidv3_arm_l.png", "note": "旧骨骼臂，_v3ArmL/_v3ArmR 折叠。" }
+  },
+  "wpf_integration": {
+    "skin_id": "maidv3",
+    "root_size": [420, 400],
+    "canvas_scale": 0.35,
+    "canvas_offset_y": 4,
+    "build": "powershell -ExecutionPolicy Bypass -File D:\\qihei-typing-cat\\build.ps1",
+    "offline_shot": "黑色打字猫.exe --shot <png> --skin maidv3 --state idle --scale 1",
+    "static_screenshot": "90_preview/wpf_v3_static.png",
+    "status": "打字逐键跟手、键位光圈、鼠标完整跟随、独立摆尾、眨眼/耳朵/静置生命感均已接入并通过真实运行抓帧验证。"
+  },
+  "verification": {
+    "live_v3_follow": "1195 帧/40s：idle↔type↔mouse 进出过渡与眨眼无整猫透明或白闪，亮度均值稳定。",
+    "live_v3_keys": "逐键慢速抓帧 + 临时插桩日志：跟手目标 -> 平滑状态 -> RenderTransform 数值一致（验证后已移除插桩）。",
+    "live_v3_tail": "776 帧/26s：独立摆尾无双尾、无破洞，过渡保持连续。",
+    "note": "抓帧期间存在真实键盘输入，像素级逐键对比已用插桩日志过滤污染样本。"
+  }
+}

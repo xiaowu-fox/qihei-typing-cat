@@ -443,10 +443,80 @@ namespace DeskCat
         private string _skin = "default";
         private Canvas _skinBack, _skinBody, _skinHead, _skinProp;
         private Canvas _whiskerLayer;
+        private Canvas _maidRig;
+        private Canvas _maidV3Rig;
+        private Canvas _maidV3Fx;
+        private bool _maidV3;
+        private Image _v3Body, _v3BodyMouse, _v3BodyIdle, _v3TypeBase, _v3Keyboard, _v3Head, _v3HeadFade, _v3Tail, _v3ArmL, _v3ArmR, _v3TypeArmL, _v3TypeArmR, _v3ArmMouse, _v3ArmStable, _v3DeskMouse;
+        private RotateTransform _v3BodyRot, _v3HeadRot, _v3TailRot, _v3ArmLRot, _v3ArmRRot, _v3TypeArmLRot, _v3TypeArmRRot, _v3ArmMouseRot;
+        private TranslateTransform _v3BodyMove, _v3HeadMove, _v3ArmLMove, _v3ArmRMove, _v3TypeArmLMove, _v3TypeArmRMove, _v3ArmMouseMove, _v3ArmStableMove, _v3DeskMouseMove;
+        private ScaleTransform _v3BodyBreath, _v3TypeBaseBreath;
+        private TranslateTransform _v3TypeBaseMove;
+        private double _v3PulseL, _v3PulseR, _v3PhaseL, _v3PhaseR, _v3RowL, _v3RowR, _v3MouseReach, _v3WorkBlend;
+        private double _v3ClickL, _v3ClickR, _v3WheelEnergy, _v3WheelDir = 1;
+        private double _v3MouseFollowX, _v3MouseFollowY;
+        // 逐键跟手：目标/当前位移（设计坐标）与保持截止时间，左右手独立。
+        private double _v3FollowLX, _v3FollowLY, _v3FollowRX, _v3FollowRY;
+        private double _v3FollowTX, _v3FollowTY, _v3FollowTRX, _v3FollowTRY;
+        private double _v3FollowHoldL, _v3FollowHoldR;
+        private bool _v3ShotFxSeeded;
+        private bool _v3HoldL, _v3HoldR;
+        private Ellipse _v3PadL, _v3PadR, _v3WheelHint;
+        private TranslateTransform _v3WheelMove;
+        private double _v3NextBlink = 2.4, _v3BlinkUntil, _v3BlinkRepeatAt;
+        private readonly Dictionary<string, BitmapImage> _v3HeadSources = new Dictionary<string, BitmapImage>(StringComparer.OrdinalIgnoreCase);
+        private string _v3HeadTargetKey = "maidv3_head.png";
+        private double _v3HeadFadeStart, _v3HeadFadeDuration = 0.08;
+        private double _v3NextEar = 2.2, _v3EarStart, _v3EarUntil;
+        private int _v3EarSide;
+        private bool _v3WasHappy, _v3WasMouseActive;
+        private double _v3NextIdlePose = 3.5, _v3IdlePoseStart, _v3IdlePoseDuration = 2.4;
+        private double _v3IdlePoseTilt, _v3IdlePoseX;
+        private int _v3IdlePoseKind;
+        private readonly List<KeyValuePair<Rectangle, double>> _v3Glows = new List<KeyValuePair<Rectangle, double>>();
+        private readonly List<KeyValuePair<Ellipse, double>> _v3Rings = new List<KeyValuePair<Ellipse, double>>();
+        private RotateTransform _maidIdleRot;
+        private ScaleTransform _maidBreath;
         private Image _maidArt;
         private Image _maidSleepArt;
         private Image _maidHappyArt;
+        // 0=左上手 1=左基准手 2=左下手; 3=右上手 4=右基准手 5=右下手
+        private Image[] _maidTypeImgs;
+        private readonly double[] _maidTypeUntil = new double[6];
+        private readonly double[] _maidTypeOpacity = new double[6];
+        private Image _maidCuffL, _maidCuffR;
+        private Image _maidHandL, _maidHandR;
+        private Image _maidIrisL, _maidIrisR;
+        private TranslateTransform _maidHandMoveL, _maidHandMoveR;
+        private RotateTransform _maidHandRotL, _maidHandRotR;
+        private TranslateTransform _maidEyeMoveL, _maidEyeMoveR;
+        private Image _maidForearmL, _maidForearmR;
+        private RotateTransform _maidForearmRotL, _maidForearmRotR;
+        private ScaleTransform _maidForearmScaleL, _maidForearmScaleR;
+        private TranslateTransform _maidForearmMoveL, _maidForearmMoveR;
+        private double _maidArmLAngle, _maidArmRAngle;
+        private double _maidArmLScale = 1, _maidArmRScale = 1;
+        private double _maidArmLX, _maidArmLY, _maidArmRX, _maidArmRY;
+        private Point _maidKeyL, _maidKeyR;
+        private double _maidKeyLUntil, _maidKeyRUntil;
+        private int _maidRowL = 1, _maidRowR = 1;
+        private double _maidTypePulseL, _maidTypePulseR;
+        private double _maidTypePhaseL, _maidTypePhaseR;
+        private Canvas _maidFx;
+        private Image _maidDesk;
+        private TranslateTransform _maidSlide;
+        private readonly List<KeyValuePair<Rectangle, double>> _maidGlows = new List<KeyValuePair<Rectangle, double>>();
+        private readonly List<KeyValuePair<Ellipse, double>> _maidRings = new List<KeyValuePair<Ellipse, double>>();
+        private Point _maidMousePos = new Point(82, 344);
+        private double _maidMouseOffX, _maidMouseOffY;
+        private double _maidMouseReach;
+        private double _maidMouseGlowLUntil, _maidMouseGlowRUntil;
+        private Ellipse _maidMouseGlowL, _maidMouseGlowR;
         private bool _maid;
+        // 尾巴是独立切图层；待机时用小角度摆动，避免整张立绘一起晃。
+        private Image _maidTail;
+        private RotateTransform _maidTailRot;
+        private double _maidTailAngle;
         private static readonly SolidColorBrush MaidSkinBrush = new SolidColorBrush(Color.FromRgb(255, 227, 214));
         private static readonly SolidColorBrush MaidSkinEdgeBrush = new SolidColorBrush(Color.FromRgb(232, 185, 168));
         private static readonly SolidColorBrush MaidHairBrush = new SolidColorBrush(Color.FromRgb(20, 20, 25));
@@ -761,9 +831,59 @@ namespace DeskCat
             _root.Children.Add(_groundShadow);
 
             // v11.0 黑猫女仆高清立绘皮肤(整图包含椅/键鼠, 启用时隐藏旧矢量场景)
-            _maidArt = CreateMaidArtLayer("maid_art.png");
+            _maidRig = new Canvas { Visibility = Visibility.Collapsed };
+            _maidIdleRot = new RotateTransform(0, 230, 302);
+            _maidBreath = new ScaleTransform(1, 1, 230, 360);
+            _maidSlide = new TranslateTransform();
+            _maidRig.RenderTransform = CombineTransform(_maidBreath, _maidIdleRot);
+            _root.Children.Add(_maidRig);
+
+            // RigV3：全新分层素材，先完成静态拼接与离线截图，再接关节动画。
+            _maidV3Rig = new Canvas { Visibility = Visibility.Collapsed };
+            _root.Children.Add(_maidV3Rig);
+            BuildMaidV3Scene();
+
+            // 身体/椅子层与固定桌面层分离：鼠标模式只平移人物和前臂，键盘鼠标不跟着整体滑。
+            _maidArt = CreateMaidArtLayer("maid_body_slide_v1.png");
+            _maidDesk = CreateMaidArtLayer("maid_desk_fixed_v1.png");
             _maidSleepArt = CreateMaidArtLayer("maid_sleep.png");
             _maidHappyArt = CreateMaidArtLayer("maid_happy.png");
+            string[] maidTypeFiles =
+            {
+                "maid_type_lu.png", "maid_type_left.png", "maid_type_ld.png",
+                "maid_type_ru.png", "maid_type_right.png", "maid_type_rd.png"
+            };
+            _maidTypeImgs = new Image[maidTypeFiles.Length];
+            for (int mi = 0; mi < maidTypeFiles.Length; mi++)
+                _maidTypeImgs[mi] = CreateMaidArtLayer(maidTypeFiles[mi]);
+            _maidHandMoveL = new TranslateTransform();
+            _maidHandMoveR = new TranslateTransform();
+            _maidHandRotL = new RotateTransform();
+            _maidHandRotR = new RotateTransform();
+            _maidEyeMoveL = new TranslateTransform();
+            _maidEyeMoveR = new TranslateTransform();
+            _maidCuffL = CreateMaidSourceLayer("maid_cuff_l.png", 326, 598, 138, 86, 0.572, 0.721);
+            _maidCuffR = CreateMaidSourceLayer("maid_cuff_r.png", 572, 594, 136, 86, 0.390, 0.709);
+            _maidHandL = CreateMaidSourceLayer("maid_hand_l_v2.png", 376, 649, 98, 101, 0.296, 0.109);
+            _maidHandR = CreateMaidSourceLayer("maid_hand_r_v2.png", 528, 649, 90, 88, 1.078, 0.068);
+            _maidIrisL = CreateMaidSourceLayer("maid_iris_l.png", 387, 281, 73, 70, 0.5, 0.5);
+            _maidIrisR = CreateMaidSourceLayer("maid_iris_r.png", 531, 269, 73, 71, 0.5, 0.5);
+            _maidFx = new Canvas();
+            _maidRig.Children.Add(_maidFx);
+            _maidMouseGlowL = CreateMaidMouseGlow(82, 735);
+            _maidMouseGlowR = CreateMaidMouseGlow(124, 735);
+            _maidForearmRotL = new RotateTransform();
+            _maidForearmRotR = new RotateTransform();
+            _maidForearmScaleL = new ScaleTransform(1, 1);
+            _maidForearmScaleR = new ScaleTransform(1, 1);
+            _maidForearmMoveL = new TranslateTransform();
+            _maidForearmMoveR = new TranslateTransform();
+            _maidForearmL = CreateMaidSourceLayer("maid_forearm_l_cut.png", 300, 570, 190, 195, 0.48421, 0.13333);
+            _maidForearmR = CreateMaidSourceLayer("maid_forearm_r_cut.png", 525, 570, 190, 195, 0.59474, 0.13333);
+            if (_maidForearmL != null)
+                _maidForearmL.RenderTransform = CombineTransform(_maidForearmScaleL, _maidForearmRotL, _maidForearmMoveL);
+            if (_maidForearmR != null)
+                _maidForearmR.RenderTransform = CombineTransform(_maidForearmScaleR, _maidForearmRotR, _maidForearmMoveR);
 
             // v7.0 身体体积渐变(基于玄猫黑派生亮/暗部)
             _bodyVol = MakeBodyVol(DefFurHei);
@@ -1675,8 +1795,8 @@ namespace DeskCat
         }
 
         // ---------- 职业皮肤 ----------
-        private static readonly string[] SkinIds = { "default", "kuro", "maid" };
-        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "黑猫女仆" };
+        private static readonly string[] SkinIds = { "default", "kuro", "maid", "maidv3" };
+        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "黑猫女仆", "女仆RigV3" };
 
         // 圆框/方框眼镜(上班族/学生/程序员共用)
         private void AddGlasses(Brush frame, bool square)
@@ -1740,21 +1860,1157 @@ namespace DeskCat
 
         private Image CreateMaidArtLayer(string resourceName)
         {
+            return CreateMaidLayer(resourceName, 48, 82, 330, 300, new Point(0.5, 0.82));
+        }
+
+        private Image CreateMaidSourceLayer(string resourceName, double sx, double sy, double sw, double sh, double originX, double originY)
+        {
+            const double dispW = 330.0;
+            const double dispH = 300.0;
+            const double srcW = 1000.0;
+            const double srcH = 909.0;
+            double kx = dispW / srcW;
+            double ky = dispH / srcH;
+            return CreateMaidLayer(resourceName,
+                48 + sx * kx,
+                82 + sy * ky,
+                sw * kx,
+                sh * ky,
+                new Point(originX, originY));
+        }
+
+        private Image CreateMaidLayer(string resourceName, double x, double y, double w, double h, Point origin)
+        {
             var source = LoadMaidArt(resourceName);
             if (source == null) return null;
 
             var img = new Image
             {
-                Width = 330,
-                Height = 300,
-                Margin = new Thickness(48, 82, 0, 0),
+                Width = w,
+                Height = h,
+                Margin = new Thickness(x, y, 0, 0),
                 Source = source,
                 Visibility = Visibility.Collapsed,
-                RenderTransformOrigin = new Point(0.5, 0.82)
+                RenderTransformOrigin = origin
             };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            _root.Children.Add(img);
+            (_maidRig != null ? (Panel)_maidRig : _root).Children.Add(img);
             return img;
+        }
+
+        // ---------- RigV3 全新分层场景 ----------
+        private const double MaidV3CanvasScale = 0.35;
+        private const double MaidV3OffsetY = 4.0;
+
+        private Image AddMaidV3Pivot(string file, double srcW, double srcH,
+            double pivotSx, double pivotSy, double pivotCx, double pivotCy,
+            double scale, double rotation, bool flipX)
+        {
+            BitmapImage bmp = LoadMaidArt(file);
+            if (bmp == null || _maidV3Rig == null) return null;
+
+            double k = MaidV3CanvasScale;
+            double w = srcW * scale * k;
+            double h = srcH * scale * k;
+            double x = pivotCx * k - pivotSx * scale * k;
+            double y = MaidV3OffsetY + pivotCy * k - pivotSy * scale * k;
+
+            var img = new Image
+            {
+                Width = w,
+                Height = h,
+                Margin = new Thickness(x, y, 0, 0),
+                Source = bmp,
+                RenderTransformOrigin = new Point(pivotSx / srcW, pivotSy / srcH)
+            };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+
+            var group = new TransformGroup();
+            if (flipX) group.Children.Add(new ScaleTransform(-1, 1));
+            group.Children.Add(new RotateTransform(rotation));
+            img.RenderTransform = group;
+
+            _maidV3Rig.Children.Add(img);
+            return img;
+        }
+
+        private Image AddMaidV3Rect(string file, double x, double y, double w, double h)
+        {
+            BitmapImage bmp = LoadMaidArt(file);
+            if (bmp == null || _maidV3Rig == null) return null;
+
+            double k = MaidV3CanvasScale;
+            var img = new Image
+            {
+                Width = w * k,
+                Height = h * k,
+                Margin = new Thickness(x * k, MaidV3OffsetY + y * k, 0, 0),
+                Source = bmp
+            };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            _maidV3Rig.Children.Add(img);
+            return img;
+        }
+
+        private Image AddMaidV3Dynamic(string file, double srcW, double srcH,
+            double pivotSx, double pivotSy, double pivotCx, double pivotCy,
+            double scale, bool flipX,
+            out RotateTransform rot, out TranslateTransform move, out ScaleTransform breath)
+        {
+            rot = new RotateTransform(0);
+            move = new TranslateTransform();
+            breath = new ScaleTransform(1, 1);
+            BitmapImage bmp = LoadMaidArt(file);
+            if (bmp == null || _maidV3Rig == null) return null;
+
+            double k = MaidV3CanvasScale;
+            var img = new Image
+            {
+                Width = srcW * scale * k,
+                Height = srcH * scale * k,
+                Margin = new Thickness(pivotCx * k - pivotSx * scale * k,
+                    MaidV3OffsetY + pivotCy * k - pivotSy * scale * k, 0, 0),
+                Source = bmp,
+                RenderTransformOrigin = new Point(pivotSx / srcW, pivotSy / srcH)
+            };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+
+            var group = new TransformGroup();
+            if (flipX) group.Children.Add(new ScaleTransform(-1, 1));
+            group.Children.Add(breath);
+            group.Children.Add(rot);
+            group.Children.Add(move);
+            img.RenderTransform = group;
+            _maidV3Rig.Children.Add(img);
+            return img;
+        }
+
+        private void BuildMaidV3Scene()
+        {
+            if (_maidV3Rig == null) return;
+            _maidV3Rig.Children.Clear();
+            _v3Glows.Clear();
+            _v3Rings.Clear();
+            _v3PadL = _v3PadR = _v3WheelHint = null;
+            _v3WheelMove = null;
+            _v3ClickL = _v3ClickR = _v3WheelEnergy = 0;
+            _v3ShotFxSeeded = false;
+
+            ScaleTransform tailScale, bodyScale, headScale, armLScale, armRScale;
+            RotateTransform unusedRot;
+            TranslateTransform unusedMove;
+            ScaleTransform unusedScale;
+            _v3Tail = AddMaidV3Dynamic("maidv3_tail.png", 1389, 1697, 430, 1390, 815, 835, 0.32, false,
+                out _v3TailRot, out unusedMove, out tailScale);
+            _v3TailRot.Angle = 0; // 去尾底层与同源尾巴层在 0 度时即原始构图
+            _v3Body = AddMaidV3Dynamic("maidv3_body.png", 1732, 1361, 866, 40, 600, 553, 0.306, false,
+                out _v3BodyRot, out _v3BodyMove, out _v3BodyBreath);
+            // 只移动肩以下的握鼠手臂与共享鼠标，正常身体始终留在原处。
+            _v3BodyMouse = AddMaidV3Dynamic("maidv3_mouse_arm_cat.png", 2252, 1361, 1386, 40, 600, 553, 0.306, false,
+                out _v3ArmMouseRot, out _v3ArmMouseMove, out unusedScale);
+            if (_v3BodyMouse != null)
+            {
+                _v3BodyMouse.RenderTransformOrigin = new Point(931.0 / 2252.0, 389.0 / 1361.0);
+                _v3BodyMouse.Opacity = 0;
+                _v3BodyMouse.Visibility = Visibility.Collapsed;
+            }
+            _v3BodyIdle = AddMaidV3Rect("maidv3_idle_scene.png", 0, 420, 1200, 723);
+            if (_v3BodyIdle != null)
+            {
+                _v3BodyIdle.Opacity = 0;
+                _v3BodyIdle.Visibility = Visibility.Collapsed;
+            }
+            _v3TypeBase = AddMaidV3Rect("maidv3_desktop_base_notail.png", 0, 420, 1200, 723);
+            if (_v3TypeBase != null)
+            {
+                _v3TypeBase.Opacity = 1;
+                _v3TypeBase.Visibility = Visibility.Visible;
+                _v3TypeBaseMove = new TranslateTransform();
+                _v3TypeBaseBreath = new ScaleTransform(1, 1);
+                _v3TypeBase.RenderTransformOrigin = new Point(0.50, 0.30);
+                _v3TypeBase.RenderTransform = new TransformGroup
+                {
+                    Children = new TransformCollection { _v3TypeBaseBreath, _v3TypeBaseMove }
+                };
+            }
+            // 所有头部差分帧预解码，切换时不现场读图，避免首帧卡顿和白闪。
+            string[] headExpressions = { "", "_blink", "_sleep", "_happy" };
+            foreach (string expression in headExpressions)
+            {
+                GetMaidV3HeadSource("maidv3_head" + expression + ".png");
+                GetMaidV3HeadSource("maidv3_head" + expression + "_ear_l.png");
+                GetMaidV3HeadSource("maidv3_head" + expression + "_ear_r.png");
+            }
+            _v3HeadTargetKey = "maidv3_head.png";
+            _v3HeadFadeStart = -10;
+            _v3Head = AddMaidV3Dynamic("maidv3_head.png", 1575, 1497, 790, 1420, 600, 575, 0.262, false,
+                out _v3HeadRot, out _v3HeadMove, out headScale);
+            _v3HeadFade = AddMaidV3Dynamic("maidv3_head.png", 1575, 1497, 790, 1420, 600, 575, 0.262, false,
+                out unusedRot, out unusedMove, out unusedScale);
+            if (_v3Head != null)
+            {
+                _v3Head.Opacity = 1;
+                _v3Head.Visibility = Visibility.Visible;
+            }
+            if (_v3HeadFade != null)
+            {
+                _v3HeadFade.Opacity = 0;
+                _v3HeadFade.Visibility = Visibility.Visible;
+                if (_v3Head != null) _v3HeadFade.RenderTransform = _v3Head.RenderTransform;
+            }
+
+            // 全新猫向键盘：空格键靠近小猫，只等比缩放，不做旋转、翻转或透视拉伸。
+            _v3Keyboard = AddMaidV3Rect("maidv3_keyboard_cat.png", 230, 810, 640, 297.81333333333333);
+            // 静置鼠标与握鼠层使用完全相同的基准位置、尺寸和素材。
+            _v3DeskMouse = AddMaidV3Rect("maidv3_mouse_cat.png", 185, 768, 88, 88);
+            if (_v3DeskMouse != null)
+            {
+                _v3DeskMouseMove = new TranslateTransform();
+                _v3DeskMouse.RenderTransform = _v3DeskMouseMove;
+            }
+
+            _maidV3Fx = new Canvas { IsHitTestVisible = false };
+            _maidV3Rig.Children.Add(_maidV3Fx);
+
+            _v3ArmL = AddMaidV3Dynamic("maidv3_arm_l.png", 1347, 1750, 480, 330, 500, 632, 0.293, false,
+                out _v3ArmLRot, out _v3ArmLMove, out armLScale);
+            _v3ArmR = AddMaidV3Dynamic("maidv3_arm_l.png", 1347, 1750, 480, 330, 700, 632, 0.293, true,
+                out _v3ArmRRot, out _v3ArmRMove, out armRScale);
+            if (_v3ArmLRot != null) _v3ArmLRot.Angle = 10.5;
+            if (_v3ArmRRot != null) _v3ArmRRot.Angle = -9.5;
+            _v3ArmMouse = AddMaidV3Dynamic("maidv3_mouse_pose.png", 1659, 1422, 1255, 260, 398, 650, 0.20, false,
+                out _v3ArmMouseRot, out _v3ArmMouseMove, out armRScale);
+            if (_v3ArmMouseRot != null) _v3ArmMouseRot.Angle = -12;
+            if (_v3ArmMouse != null)
+            {
+                _v3ArmMouse.Opacity = 0;
+                _v3ArmMouse.Visibility = Visibility.Collapsed;
+            }
+            _v3ArmStable = AddMaidV3Rect("maidv3_mouse_stable_arm.png", 542.0, 554.0, 236.0, 471.0);
+            if (_v3ArmStable != null)
+            {
+                _v3ArmStable.Opacity = 0;
+                _v3ArmStable.Visibility = Visibility.Collapsed;
+                _v3ArmStableMove = new TranslateTransform();
+                _v3ArmStable.RenderTransform = _v3ArmStableMove;
+            }
+            _v3TypeArmL = AddMaidV3Rect("maidv3_type_arm_l.png", 328.0, 570.0, 265.0, 421.0);
+            _v3TypeArmR = AddMaidV3Rect("maidv3_type_arm_r.png", 546.0, 558.0, 228.0, 463.0);
+            if (_v3TypeArmL != null)
+            {
+                _v3TypeArmL.Opacity = 0;
+                _v3TypeArmL.Visibility = Visibility.Collapsed;
+                _v3TypeArmLMove = new TranslateTransform();
+                _v3TypeArmLRot = new RotateTransform(0);
+                _v3TypeArmL.RenderTransformOrigin = new Point(0.69, 0.15);
+                _v3TypeArmL.RenderTransform = new TransformGroup
+                {
+                    Children = { _v3TypeArmLRot, _v3TypeArmLMove }
+                };
+            }
+            if (_v3TypeArmR != null)
+            {
+                _v3TypeArmR.Opacity = 0;
+                _v3TypeArmR.Visibility = Visibility.Collapsed;
+                _v3TypeArmRMove = new TranslateTransform();
+                _v3TypeArmRRot = new RotateTransform(0);
+                _v3TypeArmR.RenderTransformOrigin = new Point(0.74, 0.20);
+                _v3TypeArmR.RenderTransform = new TransformGroup
+                {
+                    Children = { _v3TypeArmRRot, _v3TypeArmRMove }
+                };
+            }
+
+            _v3PadL = AddMaidV3MouseFxShape(new Point(206.5, 796.4), 4.8, 2.7,
+                Color.FromArgb(34, 224, 126, 42), Color.FromArgb(235, 255, 226, 150));
+            _v3PadR = AddMaidV3MouseFxShape(new Point(230.5, 787.8), 4.8, 2.7,
+                Color.FromArgb(30, 86, 158, 214), Color.FromArgb(235, 214, 239, 255));
+            _v3WheelHint = AddMaidV3MouseFxShape(new Point(215, 788.2), 2.1, 4.2,
+                Color.FromArgb(42, 75, 220, 230), Color.FromArgb(240, 190, 255, 255));
+            if (_v3WheelHint != null)
+            {
+                _v3WheelMove = new TranslateTransform();
+                _v3WheelHint.RenderTransform = new TransformGroup
+                {
+                    Children = new TransformCollection { new RotateTransform(-15), _v3WheelMove }
+                };
+            }
+            // 新动作层置于旧动作层之上；过渡时旧层保持不透明，新层淡入，避免透明底闪薄。
+            if (_v3ArmStable != null)
+            {
+                _maidV3Rig.Children.Remove(_v3ArmStable);
+                _maidV3Rig.Children.Add(_v3ArmStable);
+            }
+            if (_v3BodyMouse != null)
+            {
+                _maidV3Rig.Children.Remove(_v3BodyMouse);
+                _maidV3Rig.Children.Add(_v3BodyMouse);
+            }
+            // 光效最后绘制，键帽被手指遮住时仍能看到沿键帽边缘漏出的光。
+            _maidV3Rig.Children.Remove(_maidV3Fx);
+            _maidV3Rig.Children.Add(_maidV3Fx);
+        }
+
+        private Ellipse AddMaidV3MouseFxShape(Point designCenter, double w, double h, Color fill, Color stroke)
+        {
+            if (_maidV3Fx == null) return null;
+            Point p = MaidV3CanvasToRoot(designCenter);
+            var shape = new Ellipse
+            {
+                Width = w,
+                Height = h,
+                Fill = new SolidColorBrush(fill),
+                Stroke = new SolidColorBrush(stroke),
+                StrokeThickness = 0.7,
+                Opacity = 0,
+                IsHitTestVisible = false,
+                Margin = new Thickness(p.X - w / 2.0, p.Y - h / 2.0, 0, 0),
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform(1, 1),
+                Effect = new DropShadowEffect
+                {
+                    Color = Color.FromArgb(stroke.A, stroke.R, stroke.G, stroke.B),
+                    BlurRadius = 2.8,
+                    ShadowDepth = 0,
+                    Opacity = 0.85
+                }
+            };
+            _maidV3Fx.Children.Add(shape);
+            return shape;
+        }
+
+        private static Point MaidV3CanvasToRoot(Point p)
+        {
+            return new Point(p.X * MaidV3CanvasScale, MaidV3OffsetY + p.Y * MaidV3CanvasScale);
+        }
+
+        private static Point MaidV3RearDesignPoint(double sourceX, double sourceY)
+        {
+            // 新猫向键盘只等比缩放；源坐标与光效共用 2250x1047 的裁切画布。
+            double designX = 230 + sourceX * (640.0 / 2250.0);
+            double designY = 810 + sourceY * (297.81333333333333 / 1047.0);
+            return new Point(designX, designY);
+        }
+
+        private static Point MaidV3RearKeyPoint(double sourceX, double sourceY)
+        {
+            return MaidV3CanvasToRoot(MaidV3RearDesignPoint(sourceX, sourceY));
+        }
+
+        private static double MaidV3RearKeyWidth(double sourceX, double sourceY, double sourceWidth)
+        {
+            return sourceWidth * (640.0 / 2250.0) * MaidV3CanvasScale * 0.82;
+        }
+
+        // maidv3 键位锚点：按 2250x1047 新键盘实测键帽顶面逐点复核（90_preview/checks/key_anchors.json）。
+        // 旧锚点落在键帽前缘/键缝上，已整体重测；修改前先看 checks/anchors_new_source.png。
+        private static readonly Dictionary<char, Point> MaidV3Letters = new Dictionary<char, Point>
+        {
+            { 'Q', new Point(447, 329) }, { 'W', new Point(570, 359) }, { 'E', new Point(704, 371) },
+            { 'R', new Point(828, 399) }, { 'T', new Point(963, 410) }, { 'Y', new Point(1083, 454) },
+            { 'U', new Point(1210, 485) }, { 'I', new Point(1346, 506) }, { 'O', new Point(1483, 524) },
+            { 'P', new Point(1611, 564) }, { 'A', new Point(593, 430) }, { 'S', new Point(715, 464) },
+            { 'D', new Point(844, 493) }, { 'F', new Point(978, 513) }, { 'G', new Point(1103, 551) },
+            { 'H', new Point(1243, 569) }, { 'J', new Point(1384, 585) }, { 'K', new Point(1513, 632) },
+            { 'L', new Point(1659, 654) }, { 'Z', new Point(427, 502) }, { 'X', new Point(546, 533) },
+            { 'C', new Point(661, 572) }, { 'V', new Point(793, 598) }, { 'B', new Point(922, 619) },
+            { 'N', new Point(1048, 654) }, { 'M', new Point(1183, 681) }
+        };
+
+        // 数字/功能/修饰/标点/小键盘：键位 -> 源图坐标与长键宽度。
+        private static readonly Dictionary<uint, Point> MaidV3Keys = new Dictionary<uint, Point>
+        {
+            { 0x31, new Point(500, 235) }, { 0x32, new Point(724, 264) }, { 0x33, new Point(846, 293) },
+            { 0x34, new Point(972, 315) }, { 0x35, new Point(1090, 357) }, { 0x36, new Point(1215, 386) },
+            { 0x37, new Point(1347, 410) }, { 0x38, new Point(1480, 437) }, { 0x39, new Point(1614, 464) },
+            { 0x30, new Point(1748, 490) },
+            { 0x09, new Point(320, 301) }, { 0x14, new Point(350, 400) }, { 0xA0, new Point(308, 480) },
+            { 0x10, new Point(308, 480) }, { 0xA1, new Point(1739, 764) }, { 0xA2, new Point(766, 116) },
+            { 0x11, new Point(766, 116) }, { 0xA3, new Point(1825, 824) }, { 0xA4, new Point(896, 143) },
+            { 0x12, new Point(896, 143) }, { 0xA5, new Point(1694, 286) }, { 0x5B, new Point(704, 178) },
+            { 0x5C, new Point(1821, 313) }, { 0x5D, new Point(1821, 313) }, { 0x1B, new Point(150, 465) },
+            { 0x25, new Point(437, 35) }, { 0x26, new Point(539, 56) }, { 0x27, new Point(643, 78) },
+            { 0x28, new Point(494, 128) }, { 0xBD, new Point(1694, 286) }, { 0xBB, new Point(1821, 313) },
+            { 0xDB, new Point(1750, 591) }, { 0xDD, new Point(1960, 336) }, { 0xDC, new Point(2020, 361) },
+            { 0xBA, new Point(1723, 687) }, { 0xDE, new Point(1805, 696) }, { 0xBC, new Point(1325, 691) },
+            { 0xBE, new Point(1453, 731) }, { 0xBF, new Point(1588, 765) }, { 0xC0, new Point(329, 209) },
+            { 0x70, new Point(831, 191) }, { 0x71, new Point(954, 214) }, { 0x72, new Point(1078, 240) },
+            { 0x73, new Point(1200, 269) }, { 0x74, new Point(1322, 308) }, { 0x75, new Point(1455, 332) },
+            { 0x76, new Point(1587, 359) }, { 0x77, new Point(1721, 387) }, { 0x78, new Point(1900, 400) },
+            { 0x79, new Point(2078, 455) }, { 0x7A, new Point(1858, 413) }, { 0x7B, new Point(2120, 367) },
+            { 0x2D, new Point(1659, 654) }, { 0x2E, new Point(1805, 696) }, { 0x24, new Point(1611, 564) },
+            { 0x23, new Point(1750, 591) }, { 0x21, new Point(1936, 531) }, { 0x22, new Point(1962, 726) },
+            { 0x2C, new Point(1748, 490) }, { 0x91, new Point(1813, 507) }, { 0x13, new Point(1936, 531) },
+            { 0x60, new Point(1739, 764) }, { 0x61, new Point(1748, 490) }, { 0x62, new Point(1813, 507) },
+            { 0x63, new Point(1936, 531) }, { 0x64, new Point(1721, 387) }, { 0x65, new Point(1821, 313) },
+            { 0x66, new Point(1937, 392) }, { 0x67, new Point(1694, 286) }, { 0x68, new Point(1821, 313) },
+            { 0x69, new Point(1960, 336) }, { 0x6E, new Point(1962, 726) }, { 0x6F, new Point(2020, 361) },
+            { 0x6A, new Point(2078, 455) }, { 0x6D, new Point(2036, 548) }, { 0x6B, new Point(1936, 531) },
+            { 0x90, new Point(1659, 654) }, { 0x0C, new Point(1821, 313) }
+        };
+        private static readonly Dictionary<uint, int> MaidV3KeyWidths = new Dictionary<uint, int>
+        {
+            { 0x09, 180 }, { 0x14, 220 }, { 0xA0, 180 }, { 0x10, 180 }, { 0xA1, 200 },
+            { 0xA2, 150 }, { 0x11, 150 }, { 0xA3, 220 }, { 0x1B, 140 }, { 0x6B, 250 }
+        };
+
+        private static bool TryMaidV3LetterTarget(uint vk, out Point root, out bool leftHand)
+        {
+            root = new Point();
+            leftHand = false;
+            if (vk < 0x41 || vk > 0x5A) return false;
+            char ch = (char)vk;
+            Point p;
+            if (!MaidV3Letters.TryGetValue(ch, out p)) return false;
+            root = MaidV3RearKeyPoint(p.X, p.Y);
+            // 透视对齐后 QWERT/ASDFG/ZXCVB 位于画面左侧，由小猫右手（左侧手臂层）敲击。
+            leftHand = "QWERTASDFGZXCVB".IndexOf(ch) >= 0;
+            return true;
+        }
+
+        private static bool TryMaidV3SpecialTarget(uint vk, out Point root, out double w, out double h)
+        {
+            double sx, sy, sw;
+            if (vk == 0x20) { sx = 1250; sy = 185; sw = 600; }
+            else if (vk == 0x0D) { sx = 1962; sy = 726; sw = 200; }
+            else if (vk == 0x08) { sx = 1930; sy = 520; sw = 200; }
+            else { root = new Point(); w = h = 0; return false; }
+            root = MaidV3RearKeyPoint(sx, sy);
+            w = MaidV3RearKeyWidth(sx, sy, sw);
+            h = 8.2;
+            return true;
+        }
+
+        private static bool TryMaidV3ExtraTarget(uint vk, out Point root, out double w, out double h)
+        {
+            Point p;
+            if (!MaidV3Keys.TryGetValue(vk, out p)) { root = new Point(); w = h = 0; return false; }
+            int sw;
+            if (!MaidV3KeyWidths.TryGetValue(vk, out sw)) sw = 120;
+            root = MaidV3RearKeyPoint(p.X, p.Y);
+            w = MaidV3RearKeyWidth(p.X, p.Y, sw);
+            h = 8.2;
+            return true;
+        }
+
+        // 逐键跟手：指尖静置点来自清理后素材的实测（设计坐标），位移按比例并钳制，
+        // 手会朝真实按下的键挪动，同时保留原有按键脉冲；不改变手臂矩形与大小。
+        private const double MaidV3RestLX = 390.5, MaidV3RestLY = 945.0;
+        private const double MaidV3RestRX = 632.1, MaidV3RestRY = 976.0;
+        private const double MaidV3FollowGainX = 0.50, MaidV3FollowGainY = 0.45;
+        private const double MaidV3FollowMaxX = 34.0, MaidV3FollowUpY = 26.0, MaidV3FollowDownY = 18.0;
+
+        private void SetMaidV3KeyFollow(bool left, Point rootTarget)
+        {
+            double designX = rootTarget.X / MaidV3CanvasScale;
+            double designY = (rootTarget.Y - MaidV3OffsetY) / MaidV3CanvasScale;
+            double rx = left ? MaidV3RestLX : MaidV3RestRX;
+            double ry = left ? MaidV3RestLY : MaidV3RestRY;
+            double dx = Math.Max(-MaidV3FollowMaxX, Math.Min(MaidV3FollowMaxX, (designX - rx) * MaidV3FollowGainX));
+            double dy = Math.Max(-MaidV3FollowUpY, Math.Min(MaidV3FollowDownY, (designY - ry) * MaidV3FollowGainY));
+            if (left)
+            {
+                _v3FollowTX = dx; _v3FollowTY = dy;
+                _v3FollowHoldL = _now + 0.30;
+            }
+            else
+            {
+                _v3FollowTRX = dx; _v3FollowTRY = dy;
+                _v3FollowHoldR = _now + 0.30;
+            }
+        }
+
+        private void TriggerMaidV3Typing(bool left, int row, double power)
+        {
+            double impulse = Math.Min(1.45, 0.72 + power * 0.42);
+            if (left)
+            {
+                _v3PulseL = Math.Max(_v3PulseL, impulse);
+                _v3RowL = row - 1;
+                _v3PhaseL += 1.6 + _rnd.NextDouble() * 0.9 + row * 0.25;
+            }
+            else
+            {
+                _v3PulseR = Math.Max(_v3PulseR, impulse);
+                _v3RowR = row - 1;
+                _v3PhaseR += 1.6 + _rnd.NextDouble() * 0.9 + row * 0.25;
+            }
+        }
+
+        private void AddMaidV3KeyGlow(Point center, double width, double height, bool accent)
+        {
+            if (_maidV3Fx == null) return;
+            width = Math.Max(7, Math.Min(62, width));
+            height = Math.Max(5, Math.Min(14, height));
+            var press = new TranslateTransform(0, 0.7);
+            var settle = new ScaleTransform(0.97, 0.97);
+            var rect = new Rectangle
+            {
+                Width = width,
+                Height = height,
+                RadiusX = 1.8,
+                RadiusY = 1.8,
+                Fill = new SolidColorBrush(accent ? Color.FromArgb(30, 255, 196, 74) : Color.FromArgb(24, 255, 226, 132)),
+                Stroke = new SolidColorBrush(accent ? Color.FromArgb(245, 255, 211, 105) : Color.FromArgb(238, 255, 244, 190)),
+                StrokeThickness = 0.85,
+                Margin = new Thickness(center.X - width / 2, center.Y - height / 2, 0, 0),
+                IsHitTestVisible = false,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new TransformGroup { Children = new TransformCollection { new RotateTransform(9.5), settle, press } },
+                Effect = new DropShadowEffect
+                {
+                    Color = accent ? Color.FromRgb(255, 183, 55) : Color.FromRgb(255, 232, 150),
+                    BlurRadius = 3.0,
+                    ShadowDepth = 0,
+                    Opacity = 0.85
+                }
+            };
+            _maidV3Fx.Children.Add(rect);
+            _v3Glows.Add(new KeyValuePair<Rectangle, double>(rect, _now + (_shotPath == null ? 0.24 : 10.0)));
+        }
+
+        private void SpawnMaidV3ClickRing(bool rightButton)
+        {
+            if (_maidV3Fx == null) return;
+            Point p = MaidV3CanvasToRoot(new Point(rightButton ? 230.5 : 206.5, rightButton ? 787.8 : 796.4));
+            p.X += _v3MouseFollowX;
+            p.Y += _v3MouseFollowY;
+            var ring = new Ellipse
+            {
+                Width = 9,
+                Height = 5.5,
+                Fill = null,
+                Stroke = new SolidColorBrush(rightButton
+                    ? Color.FromArgb(235, 126, 190, 255)
+                    : Color.FromArgb(235, 255, 214, 92)),
+                StrokeThickness = 1.1,
+                Margin = new Thickness(p.X - 4.5, p.Y - 2.75, 0, 0),
+                IsHitTestVisible = false,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform(0.72, 0.72),
+                Effect = new DropShadowEffect
+                {
+                    Color = rightButton ? Color.FromRgb(104, 178, 255) : Color.FromRgb(255, 205, 82),
+                    BlurRadius = 2.6,
+                    ShadowDepth = 0,
+                    Opacity = 0.8
+                }
+            };
+            _maidV3Fx.Children.Add(ring);
+            _v3Rings.Add(new KeyValuePair<Ellipse, double>(ring, _now + 0.30));
+        }
+
+        private BitmapImage GetMaidV3HeadSource(string key)
+        {
+            BitmapImage bmp;
+            if (_v3HeadSources.TryGetValue(key, out bmp)) return bmp;
+            bmp = LoadMaidArt(key);
+            if (bmp != null) _v3HeadSources[key] = bmp;
+            return bmp;
+        }
+
+        private static double MaidV3Smooth(double value)
+        {
+            value = Math.Max(0, Math.Min(1, value));
+            return value * value * (3 - 2 * value);
+        }
+
+        private void UpdateMaidV3Head(string key, double duration)
+        {
+            if (_v3Head == null || _v3HeadFade == null) return;
+            if (!String.Equals(_v3HeadTargetKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                BitmapImage next = GetMaidV3HeadSource(key);
+                if (next != null)
+                {
+                    // 若上一次过渡被打断，先提交当前上层，再从它过渡到新目标。
+                    if (_v3HeadFade.Opacity > 0) _v3Head.Source = _v3HeadFade.Source;
+                    _v3Head.Opacity = 1;
+                    _v3Head.Visibility = Visibility.Visible;
+                    _v3HeadFade.Source = next;
+                    _v3HeadFade.Opacity = 0;
+                    _v3HeadFade.Visibility = Visibility.Visible;
+                    _v3HeadTargetKey = key;
+                    _v3HeadFadeStart = _now;
+                    _v3HeadFadeDuration = Math.Max(0.025, duration);
+                }
+            }
+
+            double t = (_now - _v3HeadFadeStart) / _v3HeadFadeDuration;
+            if (t >= 1)
+            {
+                if (_v3HeadFade.Opacity > 0)
+                {
+                    _v3Head.Source = _v3HeadFade.Source;
+                    _v3HeadFade.Opacity = 0;
+                }
+                return;
+            }
+            // 底层始终保持 1，上层淡入；透明窗口不会在中间帧变成半透明。
+            _v3Head.Opacity = 1;
+            _v3HeadFade.Opacity = MaidV3Smooth(t);
+        }
+
+        private void UpdateMaidV3(double dt)
+        {
+            if (!_maidV3 || _maidV3Rig == null) return;
+
+            bool sleeping = _catState == 1;
+            bool happy = _happy > 0.5;
+            bool mouseActive = _now < _mouseActiveUntil && !sleeping;
+            bool typing = _now - _lastKeyActivity < 0.75 && !mouseActive && !sleeping;
+
+            _v3PulseL *= Math.Exp(-dt * 10.5);
+            _v3PulseR *= Math.Exp(-dt * 10.5);
+            _v3ClickL *= Math.Exp(-dt * 11.0);
+            _v3ClickR *= Math.Exp(-dt * 11.0);
+            _v3WheelEnergy *= Math.Exp(-dt * 4.8);
+            _v3MouseReach += ((mouseActive ? 1.0 : 0.0) - _v3MouseReach) * (1 - Math.Exp(-dt * 7.5));
+            double workTarget = (typing || mouseActive) ? 1.0 : 0.0;
+            _v3WorkBlend += (workTarget - _v3WorkBlend) * (1 - Math.Exp(-dt * 8.0));
+            double work = _v3WorkBlend;
+            double reachNow = _v3MouseReach;
+            double tapClick = Math.Max(0, _mouseClickV);
+            bool shotMouseHold = _shotPath != null && _shotState == "mouse";
+            if (_shotPath != null && _shotState == "type")
+            {
+                _v3PulseL = Math.Max(_v3PulseL, 0.95);
+                _v3PulseR = Math.Max(_v3PulseR, 0.82);
+                if (!_v3ShotFxSeeded)
+                {
+                    _v3ShotFxSeeded = true;
+                    AddMaidV3KeyGlow(MaidV3RearKeyPoint(715, 464), 12.2, 8.4, false); // S
+                    AddMaidV3KeyGlow(MaidV3RearKeyPoint(978, 513), 12.2, 8.4, false); // F
+                    AddMaidV3KeyGlow(MaidV3RearKeyPoint(1384, 585), 12.2, 8.4, false); // J
+                    AddMaidV3KeyGlow(MaidV3RearKeyPoint(1250, 185), 49.0, 8.2, true);  // Space
+                }
+            }
+            double holdL = reachNow * Math.Max(_v3ClickL, ((_v3HoldL || shotMouseHold) ? 0.72 : 0.0));
+            double holdR = reachNow * Math.Max(_v3ClickR, ((_v3HoldR || shotMouseHold) ? 0.62 : 0.0));
+            double mousePress = reachNow * Math.Max(tapClick, ((_v3HoldL || _v3HoldR || shotMouseHold) ? 0.52 : 0.0));
+
+            // 自然眨眼：随机间隔，约四分之一概率追加一次双眨。
+            if (_now > _v3NextBlink && !sleeping && !happy)
+            {
+                _v3BlinkUntil = _now + 0.115;
+                _v3NextBlink = _now + 2.1 + _rnd.NextDouble() * 3.6;
+                if (_rnd.NextDouble() < 0.24) _v3BlinkRepeatAt = _v3BlinkUntil + 0.14;
+            }
+            if (_v3BlinkRepeatAt > 0 && _now >= _v3BlinkRepeatAt && !sleeping && !happy)
+            {
+                _v3BlinkUntil = _now + 0.105;
+                _v3BlinkRepeatAt = 0;
+            }
+            if (sleeping || happy)
+            {
+                _v3BlinkUntil = 0;
+                _v3BlinkRepeatAt = 0;
+            }
+            bool blinking = _now < _v3BlinkUntil;
+
+            // 耳朵轻抖：随机发生；摸摸和刚开始移动鼠标时也会回应。
+            if (happy && !_v3WasHappy)
+            {
+                _v3EarStart = _now;
+                _v3EarUntil = _now + 0.90;
+                _v3EarSide = _rnd.Next(2);
+                _v3NextEar = _now + 3.5;
+            }
+            else if (mouseActive && !_v3WasMouseActive && !sleeping)
+            {
+                _v3EarStart = _now;
+                _v3EarUntil = _now + 0.58;
+                _v3EarSide = _rnd.Next(2);
+            }
+            if (!sleeping && _now >= _v3NextEar)
+            {
+                _v3EarStart = _now;
+                _v3EarUntil = _now + 0.58 + _rnd.NextDouble() * 0.32;
+                _v3EarSide = _rnd.Next(2);
+                _v3NextEar = _now + 3.8 + _rnd.NextDouble() * 5.2;
+            }
+            _v3WasHappy = happy;
+            _v3WasMouseActive = mouseActive;
+
+            bool earUp = false;
+            if (!sleeping && _now >= _v3EarStart && _now < _v3EarUntil)
+            {
+                double earT = (_now - _v3EarStart) / Math.Max(0.1, _v3EarUntil - _v3EarStart);
+                earUp = earT < 0.28 || (earT > 0.46 && earT < 0.68);
+            }
+            string expression = sleeping ? "_sleep" : happy ? "_happy" : (blinking ? "_blink" : "");
+            string earSuffix = earUp ? (_v3EarSide == 0 ? "_ear_l" : "_ear_r") : "";
+            if (_shotPath != null)
+            {
+                // 离线验收锁定指定表情，避免截图期间真实输入改变状态。
+                if (_shotState == "sleep") { expression = "_sleep"; earSuffix = ""; }
+                else if (_shotState == "pet") { expression = "_happy"; earSuffix = ""; }
+                else if (_shotState == "blink") { expression = "_blink"; earSuffix = ""; }
+                else if (_shotState == "ear") { expression = ""; earSuffix = "_ear_l"; }
+            }
+            double headFade = sleeping ? 0.16 : blinking ? 0.06 : earUp ? 0.085 : 0.12;
+            UpdateMaidV3Head("maidv3_head" + expression + earSuffix + ".png", headFade);
+
+            double breath = Math.Sin(_now * 1.7) * 0.006;
+            if (_v3BodyBreath != null)
+            {
+                _v3BodyBreath.ScaleX = 1 + breath * 0.45;
+                _v3BodyBreath.ScaleY = 1 + breath;
+            }
+            if (_v3BodyMove != null) _v3BodyMove.Y = Math.Sin(_now * 1.7) * 0.7 + 1.1 * mousePress;
+            if (_v3TypeBaseBreath != null)
+            {
+                _v3TypeBaseBreath.ScaleX = 1 + breath * 0.28;
+                _v3TypeBaseBreath.ScaleY = 1 + breath * 0.65;
+            }
+            if (_v3TypeBaseMove != null) _v3TypeBaseMove.Y = Math.Sin(_now * 1.7) * 0.24;
+
+            // 与原版柒嘿一致：完整 X/Y 偏移同时驱动握鼠手、共享鼠标、点击光圈和滚轮提示。
+            double armFollowX = _mOffX;
+            double armFollowY = _mOffY;
+            if (shotMouseHold)
+            {
+                // 离线验证用固定的握鼠偏移，确保手、鼠标和光效的同步关系进入截图。
+                armFollowX = 4.2;
+                armFollowY = -1.8;
+                _v3WheelEnergy = Math.Max(_v3WheelEnergy, 0.65);
+                _v3WheelDir = 1;
+            }
+            double bodyY = _v3BodyMove != null ? _v3BodyMove.Y : 0;
+            if (_v3ArmMouseMove != null)
+            {
+                _v3ArmMouseMove.X += (armFollowX - _v3ArmMouseMove.X) * (1 - Math.Exp(-dt * 18));
+                double targetY = armFollowY + bodyY;
+                _v3ArmMouseMove.Y += (targetY - _v3ArmMouseMove.Y) * (1 - Math.Exp(-dt * 18));
+            }
+            if (_v3ArmMouseRot != null)
+            {
+                double armAngle = armFollowX * 0.18 + armFollowY * 0.08;
+                _v3ArmMouseRot.Angle += (armAngle - _v3ArmMouseRot.Angle) * (1 - Math.Exp(-dt * 14));
+            }
+            _v3MouseFollowX = _v3ArmMouseMove != null ? _v3ArmMouseMove.X : armFollowX;
+            _v3MouseFollowY = _v3ArmMouseMove != null ? _v3ArmMouseMove.Y : armFollowY + bodyY;
+
+            // 闲置生命感：多数时间安静，偶尔自然歪头、轻摇头或点头，不做恒定机械摆动。
+            bool calmIdle = !typing && !mouseActive && !sleeping;
+            if (calmIdle && _now >= _v3NextIdlePose)
+            {
+                _v3IdlePoseStart = _now;
+                _v3IdlePoseDuration = 2.1 + _rnd.NextDouble() * 1.4;
+                _v3NextIdlePose = _now + _v3IdlePoseDuration + 2.4 + _rnd.NextDouble() * 4.6;
+                _v3IdlePoseKind = _rnd.Next(3);
+                _v3IdlePoseTilt = (_rnd.NextDouble() * 2 - 1) * 4.4;
+                _v3IdlePoseX = (_rnd.NextDouble() * 2 - 1) * 1.1;
+            }
+            double poseTilt = 0, poseX = 0, poseY = 0;
+            if (calmIdle && _now >= _v3IdlePoseStart && _now < _v3IdlePoseStart + _v3IdlePoseDuration)
+            {
+                double pt = (_now - _v3IdlePoseStart) / _v3IdlePoseDuration;
+                double envelope = Math.Sin(pt * Math.PI);
+                envelope *= envelope;
+                if (_v3IdlePoseKind == 0)
+                {
+                    poseTilt = _v3IdlePoseTilt * envelope;
+                    poseX = _v3IdlePoseX * envelope;
+                }
+                else if (_v3IdlePoseKind == 1)
+                {
+                    poseTilt = Math.Sin(pt * Math.PI * 4.0) * 3.0 * envelope;
+                    poseX = Math.Sin(pt * Math.PI * 4.0) * 0.55 * envelope;
+                }
+                else
+                {
+                    poseY = Math.Sin(pt * Math.PI * 4.0) * 0.95 * envelope;
+                    poseTilt = _v3IdlePoseTilt * 0.35 * envelope;
+                }
+            }
+
+            double headTilt = Math.Sin(_now * 0.53) * 0.58 + Math.Sin(_now * 1.13 + 1.4) * 0.30 + poseTilt;
+            double headY = Math.Sin(_now * 1.7) * 0.48 + poseY;
+            double headX = poseX;
+            if (happy)
+            {
+                headTilt += -3.2 + Math.Sin(_now * 5.2) * 0.55;
+                headY += Math.Sin(_now * 6.0) * 0.65;
+            }
+            if (sleeping)
+            {
+                headTilt = -1.2 + Math.Sin(_now * 0.45) * 0.35;
+                headY = 1.2 + Math.Sin(_now * 0.7) * 0.45;
+                headX = 0;
+            }
+            if (typing)
+            {
+                headTilt += 2.2;
+                headY += 0.85 + 0.28 * Math.Min(1.5, _v3PulseL + _v3PulseR);
+            }
+            if (mouseActive)
+            {
+                headTilt -= 1.4;
+                headX += Math.Max(-1.35, Math.Min(1.35, _mOffX * 0.16));
+                headY += Math.Max(-0.55, Math.Min(0.55, _mOffY * 0.075));
+            }
+            if (_v3HeadRot != null) _v3HeadRot.Angle += (headTilt - _v3HeadRot.Angle) * (1 - Math.Exp(-dt * 5.5));
+            if (_v3HeadMove != null)
+            {
+                _v3HeadMove.X += (headX - _v3HeadMove.X) * (1 - Math.Exp(-dt * 6.5));
+                _v3HeadMove.Y += (headY - _v3HeadMove.Y) * (1 - Math.Exp(-dt * 5.5));
+            }
+
+            if (_v3TailRot != null)
+                _v3TailRot.Angle = Math.Sin(_now * 1.55) * (sleeping ? 2.2 : 7.0) + (happy ? 3.0 : 0);
+            if (_v3Tail != null)
+            {
+                // 稳定底层已去除尾巴（maidv3_desktop_base_notail），这里显示同源独立尾巴层，
+                // 绕尾根轻摆；底层在后、尾巴在前会被身体遮住尾根，不会出现两条尾巴或破洞。
+                _v3Tail.Opacity = 1;
+                _v3Tail.Visibility = Visibility.Visible;
+            }
+
+            double tapL = _v3PulseL;
+            double tapR = _v3PulseR;
+            double click = Math.Max(0, _mouseClickV);
+            double reach = _v3MouseReach;
+            // 身体、键盘和尾巴保持稳定；只有需要交接的手臂/鼠标参与过渡。
+            double incomingLayer = MaidV3Smooth(reach / 0.82);
+            double outgoingLayer = 1.0 - MaidV3Smooth((reach - 0.58) / 0.42);
+            if (_v3BodyIdle != null)
+            {
+                _v3BodyIdle.Opacity = 0;
+                _v3BodyIdle.Visibility = Visibility.Collapsed;
+            }
+            if (_v3TypeBase != null)
+            {
+                _v3TypeBase.Opacity = 1;
+                _v3TypeBase.Visibility = Visibility.Visible;
+            }
+            if (_v3Body != null)
+            {
+                _v3Body.Opacity = 0;
+                _v3Body.Visibility = Visibility.Collapsed;
+            }
+            if (_v3BodyMouse != null)
+            {
+                _v3BodyMouse.Opacity = incomingLayer;
+                _v3BodyMouse.Visibility = Visibility.Visible;
+            }
+            if (_v3Keyboard != null)
+            {
+                _v3Keyboard.Opacity = 1;
+                _v3Keyboard.Visibility = Visibility.Visible;
+            }
+
+            if (_v3ArmLMove != null)
+            {
+                double tx = 2.2 * tapL;
+                double ty = 2.6 * tapL;
+                _v3ArmLMove.X += (tx - _v3ArmLMove.X) * (1 - Math.Exp(-dt * 12));
+                _v3ArmLMove.Y += (ty - _v3ArmLMove.Y) * (1 - Math.Exp(-dt * 16));
+            }
+            if (_v3ArmRMove != null)
+            {
+                double tx = 1.8 * tapR;
+                double ty = 2.6 * tapR;
+                _v3ArmRMove.X += (tx - _v3ArmRMove.X) * (1 - Math.Exp(-dt * 14));
+                _v3ArmRMove.Y += (ty - _v3ArmRMove.Y) * (1 - Math.Exp(-dt * 18));
+            }
+            if (_v3ArmLRot != null)
+            {
+                double target = 10.5 - 2.5 * tapL;
+                _v3ArmLRot.Angle += (target - _v3ArmLRot.Angle) * (1 - Math.Exp(-dt * 13));
+            }
+            if (_v3ArmRRot != null)
+            {
+                double target = -9.5 + 2.2 * tapR;
+                _v3ArmRRot.Angle += (target - _v3ArmRRot.Angle) * (1 - Math.Exp(-dt * 13));
+            }
+
+            if (_v3ArmL != null)
+            {
+                _v3ArmL.Opacity = 0;
+                _v3ArmL.Visibility = Visibility.Collapsed;
+            }
+            if (_v3ArmR != null)
+            {
+                _v3ArmR.Opacity = 0;
+                _v3ArmR.Visibility = Visibility.Collapsed;
+            }
+            // 逐键跟手：攻击快、回位慢，保持期结束后回到静置指尖点。
+            if (_now > _v3FollowHoldL) { _v3FollowTX = 0; _v3FollowTY = 0; }
+            if (_now > _v3FollowHoldR) { _v3FollowTRX = 0; _v3FollowTRY = 0; }
+            double followKL = 1 - Math.Exp(-dt * (_v3FollowHoldL > _now ? 17 : 7));
+            double followKR = 1 - Math.Exp(-dt * (_v3FollowHoldR > _now ? 17 : 7));
+            _v3FollowLX += (_v3FollowTX - _v3FollowLX) * followKL;
+            _v3FollowLY += (_v3FollowTY - _v3FollowLY) * followKL;
+            _v3FollowRX += (_v3FollowTRX - _v3FollowRX) * followKR;
+            _v3FollowRY += (_v3FollowTRY - _v3FollowRY) * followKR;
+            double hitL = Math.Max(0, Math.Min(1.25, tapL));
+            double hitR = Math.Max(0, Math.Min(1.25, tapR));
+            double typeK = 1 - Math.Exp(-dt * 20);
+            if (_v3TypeArmLMove != null)
+            {
+                double tx = 0.72 * hitL + 0.22 * _v3RowL * hitL + _v3FollowLX * outgoingLayer;
+                double ty = 2.05 * hitL + 0.52 * _v3RowL * hitL + _v3FollowLY * outgoingLayer;
+                _v3TypeArmLMove.X += (tx - _v3TypeArmLMove.X) * typeK;
+                _v3TypeArmLMove.Y += (ty - _v3TypeArmLMove.Y) * typeK;
+            }
+            if (_v3TypeArmRMove != null)
+            {
+                double tx = -0.72 * hitR - 0.22 * _v3RowR * hitR + _v3FollowRX * outgoingLayer;
+                double ty = 2.05 * hitR + 0.52 * _v3RowR * hitR + _v3FollowRY * outgoingLayer;
+                _v3TypeArmRMove.X += (tx - _v3TypeArmRMove.X) * typeK;
+                _v3TypeArmRMove.Y += (ty - _v3TypeArmRMove.Y) * typeK;
+            }
+            if (_v3TypeArmLRot != null)
+            {
+                double target = -2.15 * hitL - 0.22 * _v3RowL * hitL;
+                _v3TypeArmLRot.Angle += (target - _v3TypeArmLRot.Angle) * typeK;
+            }
+            if (_v3TypeArmRRot != null)
+            {
+                double target = 2.15 * hitR + 0.22 * _v3RowR * hitR;
+                _v3TypeArmRRot.Angle += (target - _v3TypeArmRRot.Angle) * typeK;
+            }
+            if (_v3TypeArmL != null)
+            {
+                _v3TypeArmL.Opacity = outgoingLayer;
+                _v3TypeArmL.Visibility = Visibility.Visible;
+            }
+            if (_v3TypeArmR != null)
+            {
+                _v3TypeArmR.Opacity = outgoingLayer;
+                _v3TypeArmR.Visibility = Visibility.Visible;
+            }
+            if (_v3ArmStableMove != null)
+            {
+                _v3ArmStableMove.Y = 1.1 * mousePress;
+            }
+            if (_v3ArmStable != null)
+            {
+                _v3ArmStable.Opacity = incomingLayer;
+                _v3ArmStable.Visibility = Visibility.Visible;
+            }
+            if (_v3DeskMouse != null)
+            {
+                _v3DeskMouse.Opacity = outgoingLayer;
+                _v3DeskMouse.Visibility = Visibility.Visible;
+                if (_v3DeskMouseMove != null)
+                {
+                    // 静置与握持共用同一份实时位移，交叉淡入时也不会出现双鼠标或跳位。
+                    _v3DeskMouseMove.X = _v3MouseFollowX;
+                    _v3DeskMouseMove.Y = _v3MouseFollowY;
+                }
+            }
+            if (_v3ArmMouse != null)
+            {
+                _v3ArmMouse.Opacity = 0;
+                _v3ArmMouse.Visibility = Visibility.Collapsed;
+            }
+
+            PositionMaidV3MouseFx(_v3PadL, 206.5, 796.4, 4.8, 2.7);
+            PositionMaidV3MouseFx(_v3PadR, 230.5, 787.8, 4.8, 2.7);
+            PositionMaidV3MouseFx(_v3WheelHint, 215, 788.2, 2.1, 4.2);
+            SetMaidV3PressShape(_v3PadL, holdL);
+            SetMaidV3PressShape(_v3PadR, holdR);
+            if (_v3WheelHint != null)
+            {
+                double wheelVisible = _v3WheelEnergy * reach;
+                if (wheelVisible > 0.02)
+                {
+                    double e = Math.Min(1.0, _v3WheelEnergy);
+                    _v3WheelHint.Visibility = Visibility.Visible;
+                    _v3WheelHint.Opacity = 0.92 * Math.Min(1.0, wheelVisible * 1.7);
+                    if (_v3WheelMove != null)
+                        _v3WheelMove.Y = _v3WheelDir * 1.1 * (1.0 - e);
+                }
+                else
+                {
+                    _v3WheelHint.Opacity = 0;
+                    _v3WheelHint.Visibility = Visibility.Collapsed;
+                }
+            }
+
+            UpdateMaidV3Fx();
+        }
+
+        private void PositionMaidV3MouseFx(Ellipse shape, double designX, double designY, double w, double h)
+        {
+            if (shape == null) return;
+            Point p = MaidV3CanvasToRoot(new Point(designX, designY));
+            p.X += _v3MouseFollowX;
+            p.Y += _v3MouseFollowY;
+            shape.Margin = new Thickness(p.X - w / 2.0, p.Y - h / 2.0, 0, 0);
+        }
+
+        private static void SetMaidV3PressShape(Ellipse shape, double pressure)
+        {
+            if (shape == null) return;
+            pressure = Math.Max(0, Math.Min(1, pressure));
+            shape.Opacity = 0.92 * pressure;
+            var st = shape.RenderTransform as ScaleTransform;
+            if (st != null)
+            {
+                double s = 1.0 - 0.18 * pressure;
+                st.ScaleX = s;
+                st.ScaleY = s;
+            }
+        }
+
+        private void UpdateMaidV3Fx()
+        {
+            if (_maidV3Fx == null) return;
+            for (int i = _v3Glows.Count - 1; i >= 0; i--)
+            {
+                Rectangle r = _v3Glows[i].Key;
+                double remain = _v3Glows[i].Value - _now;
+                if (remain <= 0)
+                {
+                    _maidV3Fx.Children.Remove(r);
+                    _v3Glows.RemoveAt(i);
+                    continue;
+                }
+                double t = Math.Max(0, Math.Min(1, remain / 0.24));
+                r.Opacity = 0.95 * t;
+                TransformGroup group = r.RenderTransform as TransformGroup;
+                if (group != null && group.Children.Count == 3)
+                {
+                    ScaleTransform st = group.Children[1] as ScaleTransform;
+                    TranslateTransform press = group.Children[2] as TranslateTransform;
+                    if (st != null) { double s = 0.97 + 0.03 * (1 - t); st.ScaleX = s; st.ScaleY = s; }
+                    if (press != null) press.Y = 0.7 * t;
+                }
+            }
+            for (int i = _v3Rings.Count - 1; i >= 0; i--)
+            {
+                Ellipse e = _v3Rings[i].Key;
+                double remain = _v3Rings[i].Value - _now;
+                if (remain <= 0)
+                {
+                    _maidV3Fx.Children.Remove(e);
+                    _v3Rings.RemoveAt(i);
+                    continue;
+                }
+                double t = Math.Max(0, Math.Min(1, remain / 0.30));
+                e.Opacity = 0.95 * t;
+                ScaleTransform st = e.RenderTransform as ScaleTransform;
+                if (st != null) { double s = 0.72 + 0.38 * (1 - t); st.ScaleX = s; st.ScaleY = s; }
+            }
+        }
+
+        private static Point MaidSrcToRoot(double sx, double sy)
+        {
+            return new Point(48 + sx * 0.33, 82 + sy * (300.0 / 909.0));
+        }
+
+        private Ellipse CreateMaidMouseGlow(double sx, double sy)
+        {
+            if (_maidFx == null) return null;
+            Point p = MaidSrcToRoot(sx, sy);
+            var glow = new Ellipse
+            {
+                Width = 16,
+                Height = 10,
+                Fill = new SolidColorBrush(Color.FromArgb(205, 255, 176, 42)),
+                Stroke = new SolidColorBrush(Color.FromArgb(245, 255, 244, 190)),
+                StrokeThickness = 1.1,
+                Margin = new Thickness(p.X - 8, p.Y - 5, 0, 0),
+                Visibility = Visibility.Collapsed,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform(1, 1)
+            };
+            glow.Effect = new DropShadowEffect
+            {
+                Color = Color.FromRgb(255, 176, 48),
+                BlurRadius = 8,
+                ShadowDepth = 0,
+                Opacity = 0.85
+            };
+            _maidFx.Children.Add(glow);
+            return glow;
+        }
+
+        private void SpawnMaidClickRing(bool rightButton)
+        {
+            if (_maidFx == null) return;
+            Point p = _maidMouseReach > 0.25
+                ? _maidMousePos
+                : MaidSrcToRoot(rightButton ? 124 : 82, 735);
+            var ring = new Ellipse
+            {
+                Width = 18,
+                Height = 11,
+                Fill = null,
+                Stroke = new SolidColorBrush(Color.FromArgb(230, 255, 214, 92)),
+                StrokeThickness = 2.0,
+                Margin = new Thickness(p.X - 9, p.Y - 5.5, 0, 0),
+                IsHitTestVisible = false,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform(0.55, 0.55)
+            };
+            ring.Effect = new DropShadowEffect
+            {
+                Color = Color.FromRgb(255, 170, 32),
+                BlurRadius = 10,
+                ShadowDepth = 0,
+                Opacity = 0.9
+            };
+            _maidFx.Children.Add(ring);
+            _maidRings.Add(new KeyValuePair<Ellipse, double>(ring, _now + 0.42));
+        }
+
+        private void AddMaidKeyGlow(Point center, double width, double height, bool accent)
+        {
+            if (_maidFx == null) return;
+            width = Math.Max(7, Math.Min(34, width));
+            height = Math.Max(5.5, Math.Min(13, height));
+            var rect = new Rectangle
+            {
+                Width = width,
+                Height = height,
+                RadiusX = 2.2,
+                RadiusY = 2.2,
+                Fill = new SolidColorBrush(accent
+                    ? Color.FromArgb(175, 255, 196, 74)
+                    : Color.FromArgb(145, 255, 226, 132)),
+                Stroke = new SolidColorBrush(Color.FromArgb(230, 255, 244, 190)),
+                StrokeThickness = 0.9,
+                Margin = new Thickness(center.X - width / 2, center.Y - height / 2, 0, 0),
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform(0.82, 0.82)
+            };
+            rect.Effect = new DropShadowEffect
+            {
+                Color = Color.FromRgb(255, 178, 54),
+                BlurRadius = 9,
+                ShadowDepth = 0,
+                Opacity = 0.9
+            };
+            _maidFx.Children.Add(rect);
+            _maidGlows.Add(new KeyValuePair<Rectangle, double>(rect, _now + 0.24));
+        }
+
+        private void TriggerMaidTyping(bool left, int row, double power)
+        {
+            double y = row == 0 ? 328.0 : row == 2 ? 349.0 : 338.0;
+            double x;
+            if (left)
+            {
+                x = 169 + _rnd.NextDouble() * 22 - (row == 2 ? 4 : 0);
+                _maidRowL = row;
+                _maidTypePulseL = Math.Min(1.45, 0.85 + power * 0.45);
+                _maidTypePhaseL += 1.7 + _rnd.NextDouble() * 0.8;
+                _maidKeyL = new Point(x, y);
+                _maidKeyLUntil = _now + 0.20 + Math.Min(0.08, power * 0.03);
+            }
+            else
+            {
+                x = 239 + _rnd.NextDouble() * 22 + (row == 2 ? 4 : 0);
+                _maidRowR = row;
+                _maidTypePulseR = Math.Min(1.45, 0.85 + power * 0.45);
+                _maidTypePhaseR += 1.7 + _rnd.NextDouble() * 0.8;
+                _maidKeyR = new Point(x, y);
+                _maidKeyRUntil = _now + 0.20 + Math.Min(0.08, power * 0.03);
+            }
         }
 
         private void ApplySkin(string id, bool save)
@@ -1771,9 +3027,29 @@ namespace DeskCat
             _sleeveEdge.Color = Color.FromRgb(24, 24, 26);
             _cuffL.Opacity = 0; _cuffR.Opacity = 0;
             _maid = false;
+            _maidV3 = false;
+            if (_maidRig != null) _maidRig.Visibility = Visibility.Collapsed;
+            if (_maidV3Rig != null) _maidV3Rig.Visibility = Visibility.Collapsed;
             if (_maidArt != null) _maidArt.Visibility = Visibility.Collapsed;
             if (_maidSleepArt != null) _maidSleepArt.Visibility = Visibility.Collapsed;
             if (_maidHappyArt != null) _maidHappyArt.Visibility = Visibility.Collapsed;
+            if (_maidTypeImgs != null)
+            {
+                foreach (Image ti in _maidTypeImgs)
+                {
+                    if (ti != null) { ti.Visibility = Visibility.Collapsed; ti.Opacity = 0; }
+                }
+            }
+            Array.Clear(_maidTypeUntil, 0, _maidTypeUntil.Length);
+            Array.Clear(_maidTypeOpacity, 0, _maidTypeOpacity.Length);
+            if (_maidCuffL != null) _maidCuffL.Visibility = Visibility.Collapsed;
+            if (_maidCuffR != null) _maidCuffR.Visibility = Visibility.Collapsed;
+            if (_maidHandL != null) _maidHandL.Visibility = Visibility.Collapsed;
+            if (_maidHandR != null) _maidHandR.Visibility = Visibility.Collapsed;
+            if (_maidIrisL != null) _maidIrisL.Visibility = Visibility.Collapsed;
+            if (_maidIrisR != null) _maidIrisR.Visibility = Visibility.Collapsed;
+            if (_maidForearmL != null) _maidForearmL.Visibility = Visibility.Collapsed;
+            if (_maidForearmR != null) _maidForearmR.Visibility = Visibility.Collapsed;
             if (_groundShadow != null) _groundShadow.Visibility = Visibility.Visible;
             if (_chairLayer != null) _chairLayer.Visibility = Visibility.Visible;
             if (_whiskerLayer != null) _whiskerLayer.Visibility = Visibility.Visible;
@@ -1815,6 +3091,7 @@ namespace DeskCat
                 case "maid":
                     // v11.0 高清立绘女仆: 整图包含角色、椅子、键盘和鼠标, 隐藏旧矢量场景
                     _maid = true;
+                    if (_maidRig != null) _maidRig.Visibility = Visibility.Visible;
                     _groundShadow.Visibility = Visibility.Collapsed;
                     _chairLayer.Visibility = Visibility.Collapsed;
                     _catGroup.Visibility = Visibility.Collapsed;
@@ -1822,6 +3099,11 @@ namespace DeskCat
                     _kbCanvas.Visibility = Visibility.Collapsed;
                     _mainMouse.Visibility = Visibility.Collapsed;
                     _maidArt.Visibility = Visibility.Visible;
+                    if (_maidDesk != null)
+                    {
+                        _maidDesk.Visibility = Visibility.Visible;
+                        _maidDesk.RenderTransform = CombineTransform(_catBob);
+                    }
                     if (_maidSleepArt != null)
                     {
                         _maidSleepArt.Visibility = Visibility.Collapsed;
@@ -1832,7 +3114,130 @@ namespace DeskCat
                         _maidHappyArt.Visibility = Visibility.Collapsed;
                         _maidHappyArt.RenderTransform = CombineTransform(_catBob);
                     }
-                    _maidArt.RenderTransform = CombineTransform(_catBob);
+                    if (_maidTypeImgs != null)
+                    {
+                        foreach (Image ti in _maidTypeImgs)
+                        {
+                            if (ti == null) continue;
+                            ti.Visibility = Visibility.Collapsed;
+                            ti.Opacity = 0;
+                            ti.RenderTransform = CombineTransform(_catBob);
+                        }
+                    }
+                    Array.Clear(_maidTypeUntil, 0, _maidTypeUntil.Length);
+                    Array.Clear(_maidTypeOpacity, 0, _maidTypeOpacity.Length);
+                    if (_maidCuffL != null)
+                        _maidCuffL.Visibility = Visibility.Collapsed;
+                    if (_maidCuffR != null)
+                        _maidCuffR.Visibility = Visibility.Collapsed;
+                    if (_maidHandL != null)
+                        _maidHandL.Visibility = Visibility.Collapsed;
+                    if (_maidHandR != null)
+                        _maidHandR.Visibility = Visibility.Collapsed;
+                    if (_maidIrisL != null)
+                    {
+                        _maidIrisL.Visibility = Visibility.Visible;
+                        _maidIrisL.RenderTransform = CombineTransform(_catBob, _maidSlide, _maidEyeMoveL);
+                    }
+                    if (_maidIrisR != null)
+                    {
+                        _maidIrisR.Visibility = Visibility.Visible;
+                        _maidIrisR.RenderTransform = CombineTransform(_catBob, _maidSlide, _maidEyeMoveR);
+                    }
+                    if (_maidForearmL != null)
+                    {
+                        _maidForearmL.Visibility = Visibility.Visible;
+                        _maidForearmL.RenderTransform = CombineTransform(_catBob, _maidForearmScaleL, _maidForearmRotL, _maidForearmMoveL, _maidSlide);
+                    }
+                    if (_maidForearmR != null)
+                    {
+                        _maidForearmR.Visibility = Visibility.Visible;
+                        _maidForearmR.RenderTransform = CombineTransform(_catBob, _maidForearmScaleR, _maidForearmRotR, _maidForearmMoveR, _maidSlide);
+                    }
+                    _maidArmLAngle = _maidArmRAngle = 0;
+                    _maidArmLScale = _maidArmRScale = 1;
+                    _maidArmLX = _maidArmLY = _maidArmRX = _maidArmRY = 0;
+                    _maidKeyLUntil = _maidKeyRUntil = -10;
+                    _maidTypePulseL = _maidTypePulseR = 0;
+                    _maidMouseReach = 0;
+                    _maidMouseGlowLUntil = _maidMouseGlowRUntil = -10;
+                    _mTargetX = _mTargetY = _mOffX = _mOffY = 0;
+                    if (_maidSlide != null) { _maidSlide.X = 0; _maidSlide.Y = 0; }
+                    if (_maidFx != null)
+                    {
+                        for (int fi = 0; fi < _maidGlows.Count; fi++)
+                            _maidFx.Children.Remove(_maidGlows[fi].Key);
+                        _maidGlows.Clear();
+                    }
+                    if (_maidMouseGlowL != null) _maidMouseGlowL.Visibility = Visibility.Collapsed;
+                    if (_maidMouseGlowR != null) _maidMouseGlowR.Visibility = Visibility.Collapsed;
+                    for (int ri = 0; ri < _maidRings.Count; ri++)
+                        _maidFx.Children.Remove(_maidRings[ri].Key);
+                    _maidRings.Clear();
+                    _maidArt.RenderTransform = CombineTransform(_catBob, _maidSlide);
+                    break;
+                case "maidv3":
+                    _maidV3 = true;
+                    if (_maidV3Rig != null) _maidV3Rig.Visibility = Visibility.Visible;
+                    if (_maidV3Fx != null)
+                    {
+                        // 只移除临时动画，保留左右键与滚轮的常驻贴边光节点。
+                        for (int gi = 0; gi < _v3Glows.Count; gi++) _maidV3Fx.Children.Remove(_v3Glows[gi].Key);
+                        for (int ri = 0; ri < _v3Rings.Count; ri++) _maidV3Fx.Children.Remove(_v3Rings[ri].Key);
+                    }
+                    _v3Glows.Clear();
+                    _v3Rings.Clear();
+                    _v3PulseL = _v3PulseR = 0;
+                    _v3RowL = _v3RowR = 0;
+                    _v3ClickL = _v3ClickR = _v3WheelEnergy = 0;
+                    _v3ShotFxSeeded = false;
+                    _v3HoldL = _v3HoldR = false;
+                    _v3MouseReach = 0;
+                    _v3WorkBlend = 0;
+                    _v3BlinkUntil = 0;
+                    _v3BlinkRepeatAt = 0;
+                    _v3HeadTargetKey = "maidv3_head.png";
+                    _v3HeadFadeStart = -10;
+                    if (_v3Head != null)
+                    {
+                        BitmapImage normalHead = GetMaidV3HeadSource("maidv3_head.png");
+                        if (normalHead != null) _v3Head.Source = normalHead;
+                        _v3Head.Opacity = 1;
+                        _v3Head.Visibility = Visibility.Visible;
+                    }
+                    if (_v3HeadFade != null) { _v3HeadFade.Opacity = 0; _v3HeadFade.Visibility = Visibility.Visible; }
+                    _v3NextEar = _now + 2.2;
+                    _v3EarStart = _v3EarUntil = 0;
+                    _v3WasHappy = _v3WasMouseActive = false;
+                    _v3NextIdlePose = _now + 3.5;
+                    _v3IdlePoseStart = 0;
+                    if (_v3BodyIdle != null) { _v3BodyIdle.Opacity = 0; _v3BodyIdle.Visibility = Visibility.Collapsed; }
+                    if (_v3TypeBase != null) { _v3TypeBase.Opacity = 1; _v3TypeBase.Visibility = Visibility.Visible; }
+                    if (_v3TypeArmL != null) { _v3TypeArmL.Opacity = 1; _v3TypeArmL.Visibility = Visibility.Visible; }
+                    if (_v3TypeArmR != null) { _v3TypeArmR.Opacity = 1; _v3TypeArmR.Visibility = Visibility.Visible; }
+                    if (_v3Body != null) { _v3Body.Opacity = 0; _v3Body.Visibility = Visibility.Collapsed; }
+                    if (_v3BodyMouse != null) { _v3BodyMouse.Opacity = 0; _v3BodyMouse.Visibility = Visibility.Collapsed; }
+                    if (_v3Keyboard != null) { _v3Keyboard.Opacity = 1; _v3Keyboard.Visibility = Visibility.Visible; }
+                    if (_v3Tail != null) { _v3Tail.Opacity = 0; _v3Tail.Visibility = Visibility.Collapsed; }
+                    if (_v3ArmL != null) { _v3ArmL.Opacity = 0; _v3ArmL.Visibility = Visibility.Collapsed; }
+                    if (_v3ArmR != null) { _v3ArmR.Opacity = 0; _v3ArmR.Visibility = Visibility.Collapsed; }
+                    if (_v3ArmMouse != null) { _v3ArmMouse.Opacity = 0; _v3ArmMouse.Visibility = Visibility.Collapsed; }
+                    if (_v3ArmStable != null) { _v3ArmStable.Opacity = 0; _v3ArmStable.Visibility = Visibility.Collapsed; }
+                    if (_v3DeskMouse != null) { _v3DeskMouse.Opacity = 1; _v3DeskMouse.Visibility = Visibility.Visible; }
+                    if (_v3ArmMouseMove != null) { _v3ArmMouseMove.X = 0; _v3ArmMouseMove.Y = 0; }
+                    if (_v3TypeArmLMove != null) { _v3TypeArmLMove.X = 0; _v3TypeArmLMove.Y = 0; }
+                    if (_v3TypeArmRMove != null) { _v3TypeArmRMove.X = 0; _v3TypeArmRMove.Y = 0; }
+                    if (_v3TypeArmLRot != null) _v3TypeArmLRot.Angle = 0;
+                    if (_v3TypeArmRRot != null) _v3TypeArmRRot.Angle = 0;
+                    if (_v3ArmStableMove != null) { _v3ArmStableMove.X = 0; _v3ArmStableMove.Y = 0; }
+                    if (_v3DeskMouseMove != null) { _v3DeskMouseMove.X = 0; _v3DeskMouseMove.Y = 0; }
+                    _v3NextBlink = _now + 1.6;
+                    _groundShadow.Visibility = Visibility.Collapsed;
+                    _chairLayer.Visibility = Visibility.Collapsed;
+                    _catGroup.Visibility = Visibility.Collapsed;
+                    _armGroup.Visibility = Visibility.Collapsed;
+                    _kbCanvas.Visibility = Visibility.Collapsed;
+                    _mainMouse.Visibility = Visibility.Collapsed;
                     break;
                 case "kuro":
                     // v5.0 极简 kurocat 风: 无椅无工牌, 肚皮竖线, 3D 透视键盘, 空格绿闪
@@ -2707,6 +4112,68 @@ namespace DeskCat
         {
             return _kbCanvas.RenderTransform.Transform(p);
         }
+
+        // 旧矢量键盘按“面向猫”的反向左右布局绘制; 高清女仆键盘是正常观看视角, X 轴需要镜像。
+        // 两套键盘的透视/行距也不同, 这里统一映射到女仆盘面。
+        private static Point MapMaidDeskPoint(Point p)
+        {
+            return new Point(237 - (p.X - 244) * 1.02, 338 + (p.Y - 332) * 1.18);
+        }
+
+        // 女仆立绘键盘是 AI 绘制的非标准透视盘面。字母键按源图像素逐行标定，
+        // 再统一换算到 420×400 的 WPF 根画布；这比复用旧矢量键盘更接近画面。
+        private static bool TryMaidLetterTarget(uint vk, out Point root, out bool leftHand)
+        {
+            root = new Point();
+            leftHand = false;
+            if (vk < 0x41 || vk > 0x5A) return false;
+            char ch = (char)vk;
+            string q = "QWERTYUIOP";
+            string a = "ASDFGHJKL";
+            string z = "ZXCVBNM";
+            double sx, sy;
+            int index;
+            if ((index = q.IndexOf(ch)) >= 0)
+            {
+                sx = 322 + index * 43.5; sy = 746;
+            }
+            else if ((index = a.IndexOf(ch)) >= 0)
+            {
+                sx = 363 + index * 43.5; sy = 778;
+            }
+            else if ((index = z.IndexOf(ch)) >= 0)
+            {
+                sx = 326 + index * 43.5; sy = 810;
+            }
+            else return false;
+
+            leftHand = "QWERTASDFGZXCVB".IndexOf(ch) >= 0;
+            root = new Point(48 + sx * 0.33, 82 + sy * (300.0 / 909.0));
+            return true;
+        }
+
+        // 女仆姿势帧按上排/基准排/下排粗分; 非字母键回到基准排, 空格使用靠前的下排姿势。
+        private static int MaidKeyRow(uint vk)
+        {
+            if (vk == 0x20) return 2;
+            if ((vk >= 0x30 && vk <= 0x39) ||
+                vk == 'Q' || vk == 'W' || vk == 'E' || vk == 'R' || vk == 'T' ||
+                vk == 'Y' || vk == 'U' || vk == 'I' || vk == 'O' || vk == 'P')
+                return 0;
+            if (vk == 'Z' || vk == 'X' || vk == 'C' || vk == 'V' ||
+                vk == 'B' || vk == 'N' || vk == 'M')
+                return 2;
+            return 1;
+        }
+
+        private void TriggerMaidPose(int index, double until)
+        {
+            if (_maidTypeUntil == null || index < 0 || index >= _maidTypeUntil.Length) return;
+            for (int i = 0; i < _maidTypeUntil.Length; i++)
+                if (i != index) _maidTypeUntil[i] = 0;
+            _maidTypeUntil[index] = until;
+        }
+
         // v5.6 根坐标 -> 呆猫场景局部坐标(_kuroScene = 0.9 缩放 + (21,2) 平移)
         private Point RootToKuro(Point p)
         {
@@ -6784,7 +8251,11 @@ namespace DeskCat
                 {
                     if (e == _catGroup) continue;
                     // 高清女仆是整图皮肤, 贴边时保留当前表情整图并由窗口位移动画滑到屏幕边缘
-                    if (_maid && (e == _maidArt || e == _maidSleepArt || e == _maidHappyArt)) continue;
+                    if (_maid && (e == _maidRig || e == _maidArt || e == _maidSleepArt || e == _maidHappyArt ||
+                        (_maidTypeImgs != null && Array.IndexOf(_maidTypeImgs, e) >= 0) ||
+                        e == _maidCuffL || e == _maidCuffR || e == _maidHandL || e == _maidHandR ||
+                        e == _maidForearmL || e == _maidForearmR ||
+                        e == _maidIrisL || e == _maidIrisR)) continue;
                     if (e == null || e.Visibility != Visibility.Visible) continue;
                     e.Visibility = Visibility.Hidden;
                     _peekHiddenNodes.Add(e);
@@ -7180,6 +8651,13 @@ namespace DeskCat
                     }
                     double d = delta > 0 ? 0.5 : -0.5;
                     _wheelPulse = Math.Max(-1, Math.Min(1, _wheelPulse + d));
+                    if (_maidV3)
+                    {
+                        _lastMouseMove = _now;
+                        _mouseActiveUntil = _now + 1.05;
+                        _v3WheelDir = delta > 0 ? -1.0 : 1.0;
+                        _v3WheelEnergy = Math.Min(1.35, _v3WheelEnergy + 0.85);
+                    }
                     if (_kuro) KuroMouseWheel();
                 }));
             }
@@ -7202,14 +8680,123 @@ namespace DeskCat
             if (mk == 0x10) mk = 0xA0;
             if (mk == 0x11) mk = 0xA2;
             if (mk == 0x12) mk = 0xA4;
+            Point maidDirectTarget = new Point();
+            bool maidDirectLeft = false;
+            bool hasMaidLetter = false;
+            if (_maid)
+                hasMaidLetter = TryMaidLetterTarget(vk, out maidDirectTarget, out maidDirectLeft);
+            else if (_maidV3)
+                hasMaidLetter = TryMaidV3LetterTarget(vk, out maidDirectTarget, out maidDirectLeft);
             Rect kr;
             bool hasKey = ActiveKeyRects.TryGetValue(mk, out kr);
-            Point origin = hasKey ? KbToRoot(new Point(kr.X + kr.Width / 2, kr.Y)) : new Point(140 + _rnd.NextDouble() * 180, 290);
+            Point origin;
+            if (hasMaidLetter)
+                origin = maidDirectTarget;
+            else
+            {
+                origin = hasKey ? KbToRoot(new Point(kr.X + kr.Width / 2, kr.Y)) : new Point(140 + _rnd.NextDouble() * 180, 290);
+                if (_maid) origin = MapMaidDeskPoint(origin);
+                if (_maidV3 && !hasMaidLetter)
+                {
+                    Point v3Special;
+                    double v3W, v3H;
+                    if (TryMaidV3SpecialTarget(vk, out v3Special, out v3W, out v3H) ||
+                        TryMaidV3ExtraTarget(vk, out v3Special, out v3W, out v3H))
+                        origin = v3Special;
+                    else
+                        origin = MaidV3CanvasToRoot(new Point(390 + _rnd.NextDouble() * 420, 900 + _rnd.NextDouble() * 110));
+                }
+            }
             SpawnBubble(label, origin);
-            bool mouseActive = _now < _mouseActiveUntil;
             // v9.0 力度随机化: 基础冲量 290(抬爪约13px), 大键重敲, 烦躁时更用力
             double power = (0.85 + _rnd.NextDouble() * 0.35) * (1 + 0.5 * _irrit);
             if (vk == 0x20 || vk == 0x0D || vk == 0x08) power *= 1.2;
+            int maidRow = MaidKeyRow(vk);
+
+            if (_maid || _maidV3)
+            {
+                // 键盘输入优先于虚拟鼠标扶握；移动鼠标会在渲染循环里反向取消打字脉冲。
+                _mouseActiveUntil = -1;
+                Point maidGlow = new Point();
+                double glowW = 9, glowH = 7.5;
+                bool canGlow = false;
+                bool accentKey = vk == 0x20 || vk == 0x0D || vk == 0x08;
+                if (hasMaidLetter)
+                {
+                    maidGlow = maidDirectTarget;
+                    glowW = _maidV3 ? 12.2 : 11.8;
+                    glowH = _maidV3 ? 8.4 : 8.0;
+                    canGlow = true;
+                }
+                else if (_maidV3)
+                {
+                    double sw, sh;
+                    if (TryMaidV3SpecialTarget(vk, out maidGlow, out sw, out sh) ||
+                        TryMaidV3ExtraTarget(vk, out maidGlow, out sw, out sh))
+                    {
+                        glowW = sw;
+                        glowH = sh;
+                        canGlow = true;
+                    }
+                }
+                else if (hasKey)
+                {
+                    // 功能键/长键复用旧布局，并映射四角得到实际透视尺寸。
+                    Point kc = MapMaidDeskPoint(KbToRoot(new Point(kr.X + kr.Width / 2, kr.Y + kr.Height / 2)));
+                    Point kl = MapMaidDeskPoint(KbToRoot(new Point(kr.X, kr.Y + kr.Height / 2)));
+                    Point krr = MapMaidDeskPoint(KbToRoot(new Point(kr.X + kr.Width, kr.Y + kr.Height / 2)));
+                    Point kt = MapMaidDeskPoint(KbToRoot(new Point(kr.X + kr.Width / 2, kr.Y)));
+                    Point kb = MapMaidDeskPoint(KbToRoot(new Point(kr.X + kr.Width / 2, kr.Y + kr.Height)));
+                    maidGlow = kc;
+                    glowW = Math.Max(7.5, Math.Abs(krr.X - kl.X) * 0.82);
+                    glowH = Math.Max(6.5, Math.Abs(kb.Y - kt.Y) * 0.72);
+                    canGlow = true;
+                }
+                if (canGlow)
+                {
+                    if (_maidV3) AddMaidV3KeyGlow(maidGlow, glowW, glowH, accentKey);
+                    else AddMaidKeyGlow(maidGlow, glowW, glowH, accentKey);
+                }
+
+                bool maidLeft;
+                if (hasMaidLetter)
+                    maidLeft = maidDirectLeft;
+                else if (_maidV3)
+                {
+                    if (canGlow) maidLeft = maidGlow.X < MaidV3CanvasToRoot(new Point(560, 0)).X;
+                    else
+                    {
+                        maidLeft = _typeLeftNext;
+                        _typeLeftNext = !_typeLeftNext;
+                    }
+                }
+                else if (hasKey)
+                {
+                    Point kc = KbToRoot(new Point(kr.X + kr.Width / 2, kr.Y + kr.Height / 2));
+                    maidLeft = MapMaidDeskPoint(kc).X < 237.0;
+                }
+                else
+                {
+                    maidLeft = _typeLeftNext;
+                    _typeLeftNext = !_typeLeftNext;
+                }
+                if (_maidV3)
+                {
+                    // 有锚点的键跟到该键，无锚点的键在键盘中部取随机落点，避免手部僵住。
+                    Point followTarget = canGlow ? maidGlow
+                        : MaidV3CanvasToRoot(new Point(390 + _rnd.NextDouble() * 420, 900 + _rnd.NextDouble() * 110));
+                    SetMaidV3KeyFollow(maidLeft, followTarget);
+                    TriggerMaidV3Typing(maidLeft, maidRow, power);
+                }
+                else TriggerMaidTyping(maidLeft, maidRow, power);
+                if (maidLeft) _earTwLV = 1; else _earTwRV = 1;
+                _bobV = Math.Min(1.5, _bobV + 0.32 * power);
+                _keyPupilPulse = Math.Min(1, _keyPupilPulse + 0.55);
+                return;
+            }
+
+            bool mouseActive = _now < _mouseActiveUntil;
+            double maidPoseUntil = _now + 0.20 + Math.Min(0.08, power * 0.03);
             if (hasKey)
             {
                 Rectangle cap;
@@ -7220,7 +8807,7 @@ namespace DeskCat
                     _keyFlashes.Add(new KeyValuePair<Rectangle, double>(cap, _now + 0.22));
                 }
                 Point kc = KbToRoot(new Point(kr.X + kr.Width / 2, kr.Y + kr.Height / 2));
-                bool left = mouseActive ? false : kc.X < 240;
+                bool left = mouseActive ? false : kc.X < 240.0;
                 if (left)
                 {
                     _keyTargetL = kc; _keyTargetLUntil = _now + 0.30;
@@ -7237,8 +8824,14 @@ namespace DeskCat
                 bool left;
                 if (mouseActive) left = false;
                 else { left = _typeLeftNext; _typeLeftNext = !_typeLeftNext; }
-                if (left) { _pawPhysL.Trigger(power, _rnd); _earTwLV = 1; }
-                else { _pawPhysR.Trigger(power, _rnd); _earTwRV = 1; }
+                if (left)
+                {
+                    _pawPhysL.Trigger(power, _rnd); _earTwLV = 1;
+                }
+                else
+                {
+                    _pawPhysR.Trigger(power, _rnd); _earTwRV = 1;
+                }
             }
             // v9.0 身体弹跳随敲击力度变化(重敲弹得高), 由事件直接驱动
             _bobV = Math.Min(1.5, _bobV + 0.55 * power);
@@ -7980,8 +9573,29 @@ namespace DeskCat
                     // 鼠标活动只更新鼠标时间, 不能写 _lastKeyActivity, 否则连续打字才触发的
                     // 烦躁/低头找键会被鼠标移动误触发; 防入睡与唤醒防睡回改用 LastActivity(键盘+鼠标)
                     _mouseActiveUntil = _now + 1.2; _lastMouseMove = _now;
-                    _mTargetX = Math.Max(-10, Math.Min(10, _mTargetX + dx * 0.04));
-                    _mTargetY = Math.Max(-6, Math.Min(6, _mTargetY + dy * 0.04));
+                    if (_maid || _maidV3)
+                    {
+                        if (_maidV3)
+                        {
+                            // 与原版柒嘿一致：累计物理鼠标位移，方向和幅度不再缩减。
+                            _mTargetX = Math.Max(-10, Math.Min(10, _mTargetX + dx * 0.04));
+                            _mTargetY = Math.Max(-6, Math.Min(6, _mTargetY + dy * 0.04));
+                        }
+                        else
+                        {
+                            _mTargetX = Math.Max(-9, Math.Min(9, -dx * 0.055));
+                            _mTargetY = Math.Max(-5, Math.Min(5, dy * 0.035));
+                        }
+                        // 移动鼠标时立刻打断打字目标。
+                        _maidTypePulseL = _maidTypePulseR = 0;
+                        _maidKeyLUntil = _maidKeyRUntil = -10;
+                        _v3PulseL = _v3PulseR = 0;
+                    }
+                    else
+                    {
+                        _mTargetX = Math.Max(-10, Math.Min(10, _mTargetX + dx * 0.04));
+                        _mTargetY = Math.Max(-6, Math.Min(6, _mTargetY + dy * 0.04));
+                    }
                     // v5.8 裹被睡觉时移动鼠标即唤醒(两款皮肤共用)
                     if (_catState == 1 && _shotPath == null)
                     {
@@ -7996,11 +9610,41 @@ namespace DeskCat
             // 鼠标按键(全局)
             bool lBtn = (GetAsyncKeyState(0x01) & 0x8000) != 0;
             bool rBtn = (GetAsyncKeyState(0x02) & 0x8000) != 0;
-            if ((lBtn && !_prevLBtn) || (rBtn && !_prevRBtn))
+            bool maidLClick = lBtn && !_prevLBtn;
+            bool maidRClick = rBtn && !_prevRBtn;
+            _v3HoldL = lBtn;
+            _v3HoldR = rBtn;
+            if (maidLClick) _v3ClickL = 1;
+            if (maidRClick) _v3ClickR = 1;
+            if (maidLClick || maidRClick)
             {
-                _mouseActiveUntil = _now + 0.7;
+                _mouseActiveUntil = _now + 0.9;
                 _mousePulseV = 1;
                 _mouseClickV = 1;
+                if (_maid || _maidV3)
+                {
+                    if (_maidV3)
+                    {
+                        if (maidLClick) SpawnMaidV3ClickRing(false);
+                        if (maidRClick) SpawnMaidV3ClickRing(true);
+                        _v3PulseL = _v3PulseR = 0;
+                    }
+                    else
+                    {
+                        if (maidLClick)
+                        {
+                            _maidMouseGlowLUntil = _now + 0.30;
+                            SpawnMaidClickRing(false);
+                        }
+                        if (maidRClick)
+                        {
+                            _maidMouseGlowRUntil = _now + 0.30;
+                            SpawnMaidClickRing(true);
+                        }
+                        _maidTypePulseL = _maidTypePulseR = 0;
+                        _maidKeyLUntil = _maidKeyRUntil = -10;
+                    }
+                }
                 // v9.0 扶鼠标的左爪: 直接进入下压点按段(压扁+回弹), 不抬爪
                 // 拖动/摸头期间不触发, 避免与抓窗动作打架
                 if (_pawPhysL != null && _grabMode == 0)
@@ -8070,8 +9714,21 @@ namespace DeskCat
             // v4.1 身体呼吸起伏 + 打字弹跳 + 呼噜微振
             _bobV *= Math.Exp(-dt * 9);
             double purr = _happy > 0.5 ? 0.35 * Math.Sin(_now * 30) : 0;
-            _catBob.Y = 0.9 * Math.Sin(_now * 1.6) - 2.4 * _bobV + purr * 0.4;
+            double bobIdleAmp = _maid ? 0.35 : 0.9;
+            double bobKeyAmp = _maid ? 0.55 : 2.4;
+            _catBob.Y = bobIdleAmp * Math.Sin(_now * 1.6) - bobKeyAmp * _bobV + purr * 0.4;
             _catBob.X = purr;
+            if (_maid && _maidIdleRot != null && _maidBreath != null)
+            {
+                // 高清女仆没有独立骨骼: 只保留很慢的轻摆/呼吸; 连打时不做高频整体回弹, 避免“一抽一抽”。
+                double idleSway = 0.48 * Math.Sin(_now * 0.82) + 0.16 * Math.Sin(_now * 1.67 + 1.1);
+                double gazeTilt = Math.Max(-1.4, Math.Min(1.4, _gazeX * 0.22));
+                double swayTarget = idleSway + gazeTilt - 0.05 * Math.Min(1.2, _bobV);
+                double motionK = 1 - Math.Exp(-dt * 4.0);
+                _maidIdleRot.Angle += (swayTarget - _maidIdleRot.Angle) * motionK;
+                _maidBreath.ScaleY = 1.0 + 0.0022 * Math.Sin(_now * 1.45) - 0.0015 * Math.Min(1.5, _bobV);
+                _maidBreath.ScaleX = 1.0 + 0.0011 * Math.Sin(_now * 1.45 + 0.4);
+            }
             // v4.1 耳朵抖动(打字/摸头触发, 衰减回正)
             _earTwLV *= Math.Exp(-dt * 7);
             _earTwRV *= Math.Exp(-dt * 7);
@@ -8235,12 +9892,86 @@ namespace DeskCat
             {
                 bool maidSleep = !masked && sleepEyes;
                 bool maidHappy = !masked && happyEyes;
+                bool maidAwake = !maidSleep && !maidHappy;
+                bool maidEyeOpen = maidAwake && !masked;
+                bool maidMouseActive = _now < _mouseActiveUntil;
+                bool anyMaidType = false;
+                if (_maidTypeImgs != null)
+                {
+                    for (int ti = 0; ti < _maidTypeImgs.Length; ti++)
+                    {
+                        // IK 前臂层接管打字动作；整图姿势帧只保留素材，不再交叉淡入，避免两套手臂重叠。
+                        bool typeActive = false;
+                        if (!maidEyeOpen) _maidTypeOpacity[ti] = 0;
+                        else
+                        {
+                            double target = typeActive ? 1.0 : 0.0;
+                            double rate = typeActive ? 20.0 : 11.0;
+                            _maidTypeOpacity[ti] += (target - _maidTypeOpacity[ti]) * (1 - Math.Exp(-dt * rate));
+                            if (_maidTypeOpacity[ti] < 0.01) _maidTypeOpacity[ti] = 0;
+                        }
+                        if (_maidTypeOpacity[ti] > 0.05) anyMaidType = true;
+                    }
+                }
+
                 if (_maidArt != null)
-                    _maidArt.Visibility = (!maidSleep && !maidHappy) ? Visibility.Visible : Visibility.Collapsed;
+                {
+                    _maidArt.Visibility = maidAwake ? Visibility.Visible : Visibility.Collapsed;
+                    _maidArt.RenderTransform = CombineTransform(_catBob, _maidSlide);
+                }
+                if (_maidDesk != null)
+                {
+                    _maidDesk.Visibility = maidEyeOpen ? Visibility.Visible : Visibility.Collapsed;
+                    _maidDesk.RenderTransform = CombineTransform(_catBob);
+                }
                 if (_maidSleepArt != null)
                     _maidSleepArt.Visibility = maidSleep ? Visibility.Visible : Visibility.Collapsed;
                 if (_maidHappyArt != null)
                     _maidHappyArt.Visibility = maidHappy ? Visibility.Visible : Visibility.Collapsed;
+                if (_maidTypeImgs != null)
+                {
+                    for (int ti = 0; ti < _maidTypeImgs.Length; ti++)
+                    {
+                        Image layer = _maidTypeImgs[ti];
+                        if (layer == null) continue;
+                        layer.Visibility = _maidTypeOpacity[ti] > 0.01 ? Visibility.Visible : Visibility.Collapsed;
+                        layer.Opacity = _maidTypeOpacity[ti];
+                        layer.RenderTransform = CombineTransform(_catBob);
+                    }
+                }
+                if (_maidCuffL != null)
+                    _maidCuffL.Visibility = Visibility.Collapsed;
+                if (_maidCuffR != null)
+                    _maidCuffR.Visibility = Visibility.Collapsed;
+                if (_maidHandL != null)
+                    _maidHandL.Visibility = Visibility.Collapsed;
+                if (_maidHandR != null)
+                    _maidHandR.Visibility = Visibility.Collapsed;
+                bool maidIrisVisible = maidEyeOpen && !anyMaidType;
+                if (_maidIrisL != null)
+                {
+                    _maidIrisL.Visibility = maidIrisVisible ? Visibility.Visible : Visibility.Collapsed;
+                    _maidIrisL.RenderTransform = CombineTransform(_catBob, _maidSlide, _maidEyeMoveL);
+                }
+                if (_maidIrisR != null)
+                {
+                    _maidIrisR.Visibility = maidIrisVisible ? Visibility.Visible : Visibility.Collapsed;
+                    _maidIrisR.RenderTransform = CombineTransform(_catBob, _maidSlide, _maidEyeMoveR);
+                }
+                Visibility maidArmVis = maidEyeOpen ? Visibility.Visible : Visibility.Collapsed;
+                if (_maidForearmL != null) _maidForearmL.Visibility = maidArmVis;
+                if (_maidForearmR != null) _maidForearmR.Visibility = maidArmVis;
+
+                if (_maidSlide != null)
+                {
+                    // 键盘/鼠标在桌面层保持不动，只有人物、椅子和前臂向左侧鼠标探身。
+                    double slideX = maidMouseActive ? -45.0 : 0;
+                    double slideY = maidMouseActive ? 6.0 : 0;
+                    double slideK = 1 - Math.Exp(-dt * 4.6);
+                    _maidSlide.X += (slideX - _maidSlide.X) * slideK;
+                    _maidSlide.Y += (slideY - _maidSlide.Y) * slideK;
+                }
+                UpdateMaidFx(maidEyeOpen);
             }
 
             // 爱心上浮
@@ -8287,6 +10018,8 @@ namespace DeskCat
                 _pawRPos = new Point(_pawRPos.X + (targetR.X - _pawRPos.X) * oldK, _pawRPos.Y + (targetR.Y - _pawRPos.Y) * oldK);
                 pwL = 32; phL = 30; pwR = 32; phR = 30;
             }
+            if (_maid) UpdateMaidForearms(dt);
+            if (_maidV3) UpdateMaidV3(dt);
             bool reach = mouseActive || _now < _keyTargetLUntil || _now < _keyTargetRUntil
                 || (!_kuro && (_pawPhysL.Phase > 0 || _pawPhysR.Phase > 0));
             _armVis += ((reach ? 1 : 0) - _armVis) * (1 - Math.Exp(-dt * 14));
@@ -8364,6 +10097,8 @@ namespace DeskCat
             else if (_grabMode == 3) _gazeMode = 4;
             else if (_snackState == 1) _gazeMode = 6;
             else if (typingActive) _gazeMode = _gazePlay;
+            else if (_maid && _now < _mouseActiveUntil) _gazeMode = 1;
+            else if (_maid) _gazeMode = 2;
             else if (dist < NearR && _now - _lastMouseMove < 3) _gazeMode = 1;
             else _gazeMode = 2;
 
@@ -8409,6 +10144,7 @@ namespace DeskCat
             double pk = 1 - Math.Exp(-dt * 10);
             _gazeX += (pupilTarget.X - _gazeX) * pk;
             _gazeY += (pupilTarget.Y - _gazeY) * pk;
+            if (_maid) UpdateMaidEyeTransforms();
             // v7.7 刚睡醒: 迷蒙地慢眨一下 + 视线发飘
             if (_wasSleepT > 0.55 && _blanketT < 0.25)
             {
@@ -8629,6 +10365,228 @@ namespace DeskCat
             p.OutW = 32 + 7 * p.Sq - 3 * p.Stretch;
             p.OutH = 30 - 7 * p.Sq + 4 * p.Stretch;
             p.Py = target.Y + p.Off;
+        }
+
+        // 高清女仆的手部是独立位图: 复用旧键位弹簧/按压物理, 再映射到女仆键盘盘面。
+        private void UpdateMaidHandTransforms()
+        {
+            UpdateMaidOneHand(_pawPhysL, 176, 318, _maidHandMoveL, _maidHandRotL);
+            UpdateMaidOneHand(_pawPhysR, 236, 318, _maidHandMoveR, _maidHandRotR);
+        }
+
+        private static void UpdateMaidOneHand(PawPhysics p, double restX, double restY,
+            TranslateTransform move, RotateTransform rot)
+        {
+            if (p == null || move == null || rot == null) return;
+
+            // PawPhysics 使用旧猫组坐标; 先还原到 420x400 根坐标, 再映射到高清键盘行距。
+            double rootX = 206 + (p.Px - 206) * CatS;
+            double rootY = 312 + (p.Py - 312) * CatS;
+            double restRootX = 206 + (restX - 206) * CatS;
+            double restRootY = 312 + (restY - 312) * CatS;
+            Point mapped = MapMaidDeskPoint(new Point(rootX, rootY));
+            Point mappedRest = MapMaidDeskPoint(new Point(restRootX, restRootY));
+
+            // 短袖口素材只能覆盖腕部, 位移必须克制; 主要表现按键下压和小幅找键。
+            double x = Math.Max(-9, Math.Min(9, (mapped.X - mappedRest.X) * 0.55));
+            double y = Math.Max(-3, Math.Min(9, (mapped.Y - mappedRest.Y) * 0.42));
+            double press = Math.Max(-2.2, Math.Min(1.4, p.Off * 0.35));
+            move.X = x;
+            move.Y = y + press;
+            rot.Angle = Math.Max(-6, Math.Min(6, p.Ang * 0.38 + x * 0.18));
+        }
+
+        private void UpdateMaidEyeTransforms()
+        {
+            double x = Math.Max(-3.0, Math.Min(3.0, _gazeX * 0.55));
+            double y = Math.Max(-2.0, Math.Min(2.0, _gazeY * 0.35));
+            if (_maidEyeMoveL != null) { _maidEyeMoveL.X = x; _maidEyeMoveL.Y = y; }
+            if (_maidEyeMoveR != null) { _maidEyeMoveR.X = x; _maidEyeMoveR.Y = y; }
+        }
+
+        private void UpdateMaidFx(bool awake)
+        {
+            if (_maidFx == null) return;
+            _maidFx.Visibility = awake ? Visibility.Visible : Visibility.Collapsed;
+            for (int i = _maidGlows.Count - 1; i >= 0; i--)
+            {
+                Rectangle glow = _maidGlows[i].Key;
+                double end = _maidGlows[i].Value;
+                if (!awake || _now > end)
+                {
+                    _maidFx.Children.Remove(glow);
+                    _maidGlows.RemoveAt(i);
+                    continue;
+                }
+                double remain = Math.Max(0, end - _now);
+                double age = 0.24 - remain;
+                double env = Math.Min(1, age / 0.035) * Math.Min(1, remain / 0.11);
+                glow.Opacity = 0.9 * env;
+                ScaleTransform gst = glow.RenderTransform as ScaleTransform;
+                if (gst != null)
+                {
+                    double s = 0.82 + 0.22 * Math.Min(1, age / 0.08);
+                    gst.ScaleX = s;
+                    gst.ScaleY = s;
+                }
+            }
+
+            for (int i = _maidRings.Count - 1; i >= 0; i--)
+            {
+                Ellipse ring = _maidRings[i].Key;
+                double end = _maidRings[i].Value;
+                if (!awake || _now > end)
+                {
+                    _maidFx.Children.Remove(ring);
+                    _maidRings.RemoveAt(i);
+                    continue;
+                }
+                double t = Math.Max(0, Math.Min(1, (end - _now) / 0.42));
+                double age = 1 - t;
+                ring.Opacity = 0.95 * t;
+                ScaleTransform rst = ring.RenderTransform as ScaleTransform;
+                if (rst != null)
+                {
+                    double s = 0.55 + 1.25 * age;
+                    rst.ScaleX = s;
+                    rst.ScaleY = s;
+                }
+            }
+
+            UpdateMaidMouseGlow(_maidMouseGlowL, _maidMouseGlowLUntil);
+            UpdateMaidMouseGlow(_maidMouseGlowR, _maidMouseGlowRUntil);
+        }
+
+        private void UpdateMaidMouseGlow(Ellipse glow, double until)
+        {
+            if (glow == null) return;
+            double remain = until - _now;
+            if (remain <= 0 || _maidMouseReach < 0.25)
+            {
+                glow.Visibility = Visibility.Collapsed;
+                return;
+            }
+            glow.Visibility = Visibility.Visible;
+            double t = Math.Max(0, Math.Min(1, remain / 0.24));
+            glow.Opacity = 0.95 * t;
+            ScaleTransform mst = glow.RenderTransform as ScaleTransform;
+            if (mst != null)
+            {
+                double s = 0.86 + 0.24 * (1 - t);
+                mst.ScaleX = s;
+                mst.ScaleY = s;
+            }
+        }
+
+        // 完整前臂层以肘部为支点旋转；平移只补偿 AI 键盘透视和固定臂长误差，
+        // 避免像独立手掌一样大幅滑向键帽。
+        private void UpdateMaidForearms(double dt)
+        {
+            if (!_maid || _maidForearmRotL == null || _maidForearmRotR == null) return;
+
+            bool mouseActive = _now < _mouseActiveUntil && _catState == 0 && !(_privacyProtect && _privacyActive);
+            double reachTarget = mouseActive ? 1.0 : 0.0;
+            _maidMouseReach += (reachTarget - _maidMouseReach) * (1 - Math.Exp(-dt * 8.0));
+            _maidTypePulseL *= Math.Exp(-dt * 10.0);
+            _maidTypePulseR *= Math.Exp(-dt * 10.0);
+
+            Point? leftTarget = null;
+            double leftMaxAngle = 30, leftMaxScale = 1.28;
+            if (_maidMouseReach > 0.42)
+            {
+                // 画面左侧鼠标；镜像后的小幅位移直接驱动虚拟鼠标。
+                _maidMousePos = MaidSrcToRoot(112, 748);
+                _maidMousePos.X += _mOffX * 0.55;
+                _maidMousePos.Y += _mOffY * 0.28 + 1.0 * _mouseClickV;
+                leftTarget = _maidMousePos;
+                leftMaxAngle = 54;
+                leftMaxScale = 1.55;
+            }
+            else if (_now < _maidKeyLUntil)
+            {
+                leftTarget = new Point(_maidKeyL.X, _maidKeyL.Y + 2.3 * _maidTypePulseL);
+            }
+
+            Point? rightTarget = null;
+            if (_maidMouseReach <= 0.42 && _now < _maidKeyRUntil)
+                rightTarget = new Point(_maidKeyR.X, _maidKeyR.Y + 2.3 * _maidTypePulseR);
+
+            double bodyX = _maidSlide != null ? _maidSlide.X : 0;
+            double bodyY = _maidSlide != null ? _maidSlide.Y : 0;
+            Point elbowL = new Point(48 + 392 * 0.33 + bodyX, 82 + 596 * (300.0 / 909.0) + bodyY);
+            Point handL = new Point(48 + 397 * 0.33 + bodyX, 82 + 704 * (300.0 / 909.0) + bodyY);
+            Point elbowR = new Point(48 + 638 * 0.33 + bodyX, 82 + 596 * (300.0 / 909.0) + bodyY);
+            Point handR = new Point(48 + 616 * 0.33 + bodyX, 82 + 704 * (300.0 / 909.0) + bodyY);
+
+            UpdateOneMaidForearm(
+                true, dt, elbowL, handL,
+                leftTarget, leftMaxAngle, leftMaxScale,
+                ref _maidArmLAngle, ref _maidArmLScale, ref _maidArmLX, ref _maidArmLY,
+                _maidForearmScaleL, _maidForearmRotL, _maidForearmMoveL);
+
+            UpdateOneMaidForearm(
+                false, dt, elbowR, handR,
+                rightTarget, 30, 1.28,
+                ref _maidArmRAngle, ref _maidArmRScale, ref _maidArmRX, ref _maidArmRY,
+                _maidForearmScaleR, _maidForearmRotR, _maidForearmMoveR);
+        }
+
+        private void UpdateOneMaidForearm(
+            bool left, double dt, Point elbow, Point restHand, Point? keyRoot,
+            double maxAngle, double maxScale,
+            ref double smoothAngle, ref double smoothScale, ref double smoothX, ref double smoothY,
+            ScaleTransform scale, RotateTransform rot, TranslateTransform move)
+        {
+            double dx = restHand.X - elbow.X;
+            double dy = restHand.Y - elbow.Y;
+            double palmLen = Math.Sqrt(dx * dx + dy * dy);
+            double ux = dx / palmLen, uy = dy / palmLen;
+            // hand 参考点是掌心，补上静止指尖长度作为有效臂长。
+            double tipLen = palmLen + 13.9;
+            Point restTip = new Point(elbow.X + ux * tipLen, elbow.Y + uy * tipLen);
+            double baseAngle = Math.Atan2(restTip.Y - elbow.Y, restTip.X - elbow.X);
+
+            double targetAngle = 0;
+            double targetScale = 1.0;
+            if (keyRoot.HasValue)
+            {
+                Point keyPoint = keyRoot.Value;
+                Point targetTip = new Point(keyPoint.X + (left ? 1.0 : -1.0), keyPoint.Y + 1.0);
+                double aimAngle = Math.Atan2(targetTip.Y - elbow.Y, targetTip.X - elbow.X);
+                targetAngle = NormalizeAngleDeg((aimAngle - baseAngle) * 180.0 / Math.PI);
+                targetAngle = Math.Max(-maxAngle, Math.Min(maxAngle, targetAngle));
+
+                double targetDist = Math.Sqrt(
+                    Math.Pow(targetTip.X - elbow.X, 2) + Math.Pow(targetTip.Y - elbow.Y, 2));
+                // 沿臂轴伸展，避免横向平移把手甩离肘部；够鼠标时允许 Q 版适度拉长。
+                targetScale = Math.Max(1.0, Math.Min(maxScale, targetDist / tipLen));
+            }
+
+            double angleRate = keyRoot.HasValue ? 19.0 : 9.0;
+            double scaleRate = keyRoot.HasValue ? 15.0 : 8.0;
+            smoothAngle += (targetAngle - smoothAngle) * (1 - Math.Exp(-dt * angleRate));
+            smoothScale += (targetScale - smoothScale) * (1 - Math.Exp(-dt * scaleRate));
+            smoothX = 0;
+            smoothY = 0;
+
+            if (scale != null)
+            {
+                scale.ScaleY = smoothScale;
+                scale.ScaleX = 1.0 + (smoothScale - 1.0) * 0.22;
+            }
+            rot.Angle = smoothAngle;
+            if (move != null)
+            {
+                move.X = smoothX;
+                move.Y = smoothY;
+            }
+        }
+
+        private static double NormalizeAngleDeg(double deg)
+        {
+            while (deg > 180) deg -= 360;
+            while (deg < -180) deg += 360;
+            return deg;
         }
 
         private void OnFirstRendered(object sender, EventArgs e)
@@ -8888,7 +10846,30 @@ namespace DeskCat
                         // 扶鼠标姿态出图: 维持鼠标活跃, 跑足够帧让身体倾斜/手臂平滑到位
                         _mouseActiveUntil = _now + 10;
                         _lastMouseMove = _now;
+                        if (_maid)
+                        {
+                            _mTargetX = _mOffX = -3.5;
+                            _maidMouseGlowLUntil = _now + 10;
+                        }
+                        if (_maidV3)
+                        {
+                            _mTargetX = _mOffX = -3.5;
+                            _mTargetY = _mOffY = 2.0;
+                            _v3MouseReach = 1;
+                            _v3WorkBlend = 1;
+                            _mouseClickV = 0.8;
+                            _v3ClickL = 1;
+                            _v3WheelDir = -1;
+                            _v3WheelEnergy = 1.15;
+                            SpawnMaidV3ClickRing(false);
+                        }
                         if (_kuro) KuroMouseMove(0.18, 0.5);
+                    }
+                    if (_shotState == "transition" && _maidV3)
+                    {
+                        _mouseActiveUntil = _now + 10;
+                        _lastMouseMove = _now;
+                        _v3MouseReach = 0.48;
                     }
                     if (_shotState == "type")
                     {
@@ -8899,7 +10880,16 @@ namespace DeskCat
                             _frameDtOverride = 0;
                             OnKey(0x41); _lastKeyAt = -1; OnKey(0x4B);
                         }
-                        else { OnKey(0x41); _lastKeyAt = -1; OnKey(0x4B); }
+                        else
+                        {
+                            OnKey(0x41); _lastKeyAt = -1; OnKey(0x4B);
+                            if (_maidV3)
+                            {
+                                _v3PulseL = 1.15;
+                                _v3PulseR = 1.05;
+                                _v3WorkBlend = 1;
+                            }
+                        }
                     }
                     // 截图模式下真实时钟几乎不走, 预生成 5 个音符沿上升路径分布, 还原实际漂浮效果
                     if (Program.ShotMusic)
@@ -8915,7 +10905,7 @@ namespace DeskCat
                     _frameDtOverride = 0.016;
                     // 离线出图: 音乐态直接停在"陶醉眯眼"里, 方便比对眼神表情
                     if (Program.ShotMusic) { _mGlazeStart = 0.02; _mGlazeEnd = 6.0; _mGlazeNextAt = 20; }
-                    int nfr = (_kuro && _shotState == "type") ? 6 : (Program.ShotMusic ? 90 : 40);
+                    int nfr = ((_kuro || _maid || _maidV3) && _shotState == "type") ? 14 : (_shotState == "transition" ? 1 : (Program.ShotMusic ? 90 : 40));
                     for (int i = 0; i < nfr; i++) { if (_irritShot) _irrit = 0.85; OnRendering(null, EventArgs.Empty); }
                     _frameDtOverride = 0;
                     _root.UpdateLayout();
