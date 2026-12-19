@@ -2107,11 +2107,9 @@ namespace DeskCat
                 _v3TypeArmL.Visibility = Visibility.Collapsed;
                 _v3TypeArmLMove = new TranslateTransform();
                 _v3TypeArmLRot = new RotateTransform(0);
-                _v3TypeArmL.RenderTransformOrigin = new Point(0.69, 0.15);
-                _v3TypeArmL.RenderTransform = new TransformGroup
-                {
-                    Children = { _v3TypeArmLRot, _v3TypeArmLMove }
-                };
+                // 肩点锚定矩阵：肩部位置固定，指尖按逐键目标微伸缩，不再整条手臂平移脱离身体。
+                _v3TypeArmL.RenderTransformOrigin = new Point(0, 0);
+                _v3TypeArmL.RenderTransform = new MatrixTransform();
             }
             if (_v3TypeArmR != null)
             {
@@ -2119,11 +2117,8 @@ namespace DeskCat
                 _v3TypeArmR.Visibility = Visibility.Collapsed;
                 _v3TypeArmRMove = new TranslateTransform();
                 _v3TypeArmRRot = new RotateTransform(0);
-                _v3TypeArmR.RenderTransformOrigin = new Point(0.74, 0.20);
-                _v3TypeArmR.RenderTransform = new TransformGroup
-                {
-                    Children = { _v3TypeArmRRot, _v3TypeArmRMove }
-                };
+                _v3TypeArmR.RenderTransformOrigin = new Point(0, 0);
+                _v3TypeArmR.RenderTransform = new MatrixTransform();
             }
 
             _v3PadL = AddMaidV3MouseFxShape(new Point(206.5, 796.4), 4.8, 2.7,
@@ -2323,6 +2318,42 @@ namespace DeskCat
                 _v3FollowTRX = dx; _v3FollowTRY = dy;
                 _v3FollowHoldR = _now + 0.30;
             }
+        }
+
+        // 打字臂肩点锚定：MatrixTransform 同时完成绕肩旋转与沿肩→指尖方向的微伸缩，
+        // 数学上保证肩部 S 点恒定不动，指尖到达 rest + 旋转位移 + 脉冲/跟手位移，
+        // 因此无论怎么跟手都看不到手臂脱离身体。
+        private static void ApplyMaidV3TypeArmAnchor(Image img, TranslateTransform moveState, RotateTransform rotState, bool left)
+        {
+            if (img == null || moveState == null || rotState == null) return;
+            double k = MaidV3CanvasScale;
+            double w = (left ? 265.0 : 228.0) * k;
+            double h = (left ? 421.0 : 463.0) * k;
+            double sx = (left ? 0.69 : 0.74) * w;
+            double sy = (left ? 0.15 : 0.20) * h;
+            double fx = (left ? (390.5 - 328.0) : (632.1 - 546.0)) * k;
+            double fy = (left ? (945.0 - 570.0) : (976.0 - 558.0)) * k;
+            double vx = fx - sx;
+            double vy = fy - sy;
+            double c = vx * vx + vy * vy;
+            double rad = rotState.Angle * Math.PI / 180.0;
+            double cs = Math.Cos(rad);
+            double sn = Math.Sin(rad);
+            double dx = moveState.X;
+            double dy = moveState.Y;
+            double m11 = cs + dx * vx / c;
+            double m12 = sn + dy * vx / c;
+            double m21 = -sn + dx * vy / c;
+            double m22 = cs + dy * vy / c;
+            double ox = sx - (m11 * sx + m21 * sy);
+            double oy = sy - (m12 * sx + m22 * sy);
+            MatrixTransform mt = img.RenderTransform as MatrixTransform;
+            if (mt == null)
+            {
+                mt = new MatrixTransform();
+                img.RenderTransform = mt;
+            }
+            mt.Matrix = new Matrix(m11, m12, m21, m22, ox, oy);
         }
 
         private void TriggerMaidV3Typing(bool left, int row, double power)
@@ -2777,6 +2808,8 @@ namespace DeskCat
                 double target = 2.15 * hitR + 0.22 * _v3RowR * hitR;
                 _v3TypeArmRRot.Angle += (target - _v3TypeArmRRot.Angle) * typeK;
             }
+            ApplyMaidV3TypeArmAnchor(_v3TypeArmL, _v3TypeArmLMove, _v3TypeArmLRot, true);
+            ApplyMaidV3TypeArmAnchor(_v3TypeArmR, _v3TypeArmRMove, _v3TypeArmRRot, false);
             if (_v3TypeArmL != null)
             {
                 _v3TypeArmL.Opacity = outgoingLayer;
@@ -4187,7 +4220,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.1";
+        private const string AppVer = "1.3.2";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
