@@ -2010,7 +2010,9 @@ namespace DeskCat
                 out _v3ArmMouseRot, out _v3ArmMouseMove, out unusedScale);
             if (_v3BodyMouse != null)
             {
-                _v3BodyMouse.RenderTransformOrigin = new Point(931.0 / 2252.0, 389.0 / 1361.0);
+                // 与打字臂相同的肩点锚定：肩部固定，握鼠手/鼠标跟随位移由沿肩→握点的微伸缩吸收。
+                _v3BodyMouse.RenderTransformOrigin = new Point(0, 0);
+                _v3BodyMouse.RenderTransform = new MatrixTransform();
                 _v3BodyMouse.Opacity = 0;
                 _v3BodyMouse.Visibility = Visibility.Collapsed;
             }
@@ -2320,27 +2322,18 @@ namespace DeskCat
             }
         }
 
-        // 打字臂肩点锚定：MatrixTransform 同时完成绕肩旋转与沿肩→指尖方向的微伸缩，
-        // 数学上保证肩部 S 点恒定不动，指尖到达 rest + 旋转位移 + 脉冲/跟手位移，
-        // 因此无论怎么跟手都看不到手臂脱离身体。
-        private static void ApplyMaidV3TypeArmAnchor(Image img, TranslateTransform moveState, RotateTransform rotState, bool left)
+        // 手臂肩点锚定：MatrixTransform 同时完成绕肩旋转与沿肩→目标点方向的微伸缩，
+        // 数学上保证肩部 S 点恒定不动，目标点（指尖或握鼠手）到达 rest + 旋转位移 + 跟手位移，
+        // 因此无论打字还是跟随鼠标，都看不到手臂脱离身体。
+        private static void ApplyMaidV3AnchoredArm(Image img, double sx, double sy, double fx, double fy,
+            double dx, double dy, double angleDeg)
         {
-            if (img == null || moveState == null || rotState == null) return;
-            double k = MaidV3CanvasScale;
-            double w = (left ? 265.0 : 228.0) * k;
-            double h = (left ? 421.0 : 463.0) * k;
-            double sx = (left ? 0.69 : 0.74) * w;
-            double sy = (left ? 0.15 : 0.20) * h;
-            double fx = (left ? (390.5 - 328.0) : (632.1 - 546.0)) * k;
-            double fy = (left ? (945.0 - 570.0) : (976.0 - 558.0)) * k;
             double vx = fx - sx;
             double vy = fy - sy;
             double c = vx * vx + vy * vy;
-            double rad = rotState.Angle * Math.PI / 180.0;
+            double rad = angleDeg * Math.PI / 180.0;
             double cs = Math.Cos(rad);
             double sn = Math.Sin(rad);
-            double dx = moveState.X;
-            double dy = moveState.Y;
             double m11 = cs + dx * vx / c;
             double m12 = sn + dy * vx / c;
             double m21 = -sn + dx * vy / c;
@@ -2354,6 +2347,36 @@ namespace DeskCat
                 img.RenderTransform = mt;
             }
             mt.Matrix = new Matrix(m11, m12, m21, m22, ox, oy);
+        }
+
+        private static void ApplyMaidV3TypeArmAnchor(Image img, TranslateTransform moveState, RotateTransform rotState, bool left)
+        {
+            if (img == null || moveState == null || rotState == null) return;
+            double k = MaidV3CanvasScale;
+            double w = (left ? 265.0 : 228.0) * k;
+            double h = (left ? 421.0 : 463.0) * k;
+            double sx = (left ? 0.69 : 0.74) * w;
+            double sy = (left ? 0.15 : 0.20) * h;
+            double fx = (left ? (390.5 - 328.0) : (632.1 - 546.0)) * k;
+            double fy = (left ? (945.0 - 570.0) : (976.0 - 558.0)) * k;
+            ApplyMaidV3AnchoredArm(img, sx, sy, fx, fy, moveState.X, moveState.Y, rotState.Angle);
+        }
+
+        // 握鼠层（maidv3_mouse_arm_cat.png）：源图 2252x1361，缩放 0.306，画布比例 0.35。
+        // 肩点为原旋转轴 (931,389)；握鼠手/鼠标基准点为共享鼠标矩形中心设计坐标 (229,812)，
+        // 这样握鼠手与鼠标、左右键光圈、滚轮提示共享同一跟随位移，同时肩部固定不脱身。
+        private static void ApplyMaidV3MouseArmAnchor(Image img, TranslateTransform moveState, RotateTransform rotState)
+        {
+            if (img == null || moveState == null || rotState == null) return;
+            double k = MaidV3CanvasScale;
+            double layerScale = 0.306;
+            double sx = 931.0 * layerScale * k;
+            double sy = 389.0 * layerScale * k;
+            double originDesignX = 600.0 - 1386.0 * layerScale;
+            double originDesignY = 553.0 - 40.0 * layerScale;
+            double fx = (229.0 - originDesignX) * k;
+            double fy = (812.0 - originDesignY) * k;
+            ApplyMaidV3AnchoredArm(img, sx, sy, fx, fy, moveState.X, moveState.Y, rotState.Angle);
         }
 
         private void TriggerMaidV3Typing(bool left, int row, double power)
@@ -2626,6 +2649,7 @@ namespace DeskCat
             }
             _v3MouseFollowX = _v3ArmMouseMove != null ? _v3ArmMouseMove.X : armFollowX;
             _v3MouseFollowY = _v3ArmMouseMove != null ? _v3ArmMouseMove.Y : armFollowY + bodyY;
+            ApplyMaidV3MouseArmAnchor(_v3BodyMouse, _v3ArmMouseMove, _v3ArmMouseRot);
 
             // 闲置生命感：多数时间安静，偶尔自然歪头、轻摇头或点头，不做恒定机械摆动。
             bool calmIdle = !typing && !mouseActive && !sleeping;
@@ -4220,7 +4244,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.2";
+        private const string AppVer = "1.3.3";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
