@@ -88,6 +88,7 @@
     "hold_seconds": 0.30,
     "attack_rate": 17,
     "release_rate": 7,
+    "unit_note": "偏移量为设计坐标，写入 _v3TypeArmLMove/RMove 前乘 MaidV3CanvasScale，避免手臂被放大甩离肩膀（v1.3.1 修复）。",
     "hand_rule": "字母沿用 QWERTASDFGZXCVB 触摸打字分工，其它键按设计 x<560 分区。",
     "tools": ["开发资料/tools/v3_make_anchors.py", "开发资料/tools/patch_maidv3_follow.py"]
   },
@@ -116,6 +117,7 @@
     "live_v3_follow": "1195 帧/40s：idle↔type↔mouse 进出过渡与眨眼无整猫透明或白闪，亮度均值稳定。",
     "live_v3_keys": "逐键慢速抓帧 + 临时插桩日志：跟手目标 -> 平滑状态 -> RenderTransform 数值一致（验证后已移除插桩）。",
     "live_v3_tail": "776 帧/26s：独立摆尾无双尾、无破洞，过渡保持连续。",
-    "note": "抓帧期间存在真实键盘输入，像素级逐键对比已用插桩日志过滤污染样本。"
+    "note": "抓帧期间存在真实键盘输入，像素级逐键对比已用插桩日志过滤污染样本。",
+    "v1_3_1_fixes": "1) 打字跟手位移换算为画布像素，修复手臂脱离身体；2) 握鼠层变换不再被隐藏旧姿势层覆盖，慢速鼠标位移也按 0.04 累积（上限 X±16/Y±9），握鼠手、鼠标、光圈与滚轮提示恢复同步跟随。"
   }
 }

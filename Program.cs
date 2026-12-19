@@ -2078,9 +2078,14 @@ namespace DeskCat
                 out _v3ArmRRot, out _v3ArmRMove, out armRScale);
             if (_v3ArmLRot != null) _v3ArmLRot.Angle = 10.5;
             if (_v3ArmRRot != null) _v3ArmRRot.Angle = -9.5;
+            // 隐藏的旧握鼠姿势层使用独立变换，不能覆盖 _v3BodyMouse（握鼠层）的 _v3ArmMouseRot/_v3ArmMouseMove，
+            // 否则鼠标跟随只会驱动不可见的层，画面上握鼠手和鼠标纹丝不动。
+            RotateTransform mousePoseRot;
+            TranslateTransform mousePoseMove;
+            ScaleTransform mousePoseScale;
             _v3ArmMouse = AddMaidV3Dynamic("maidv3_mouse_pose.png", 1659, 1422, 1255, 260, 398, 650, 0.20, false,
-                out _v3ArmMouseRot, out _v3ArmMouseMove, out armRScale);
-            if (_v3ArmMouseRot != null) _v3ArmMouseRot.Angle = -12;
+                out mousePoseRot, out mousePoseMove, out mousePoseScale);
+            if (mousePoseRot != null) mousePoseRot.Angle = -12;
             if (_v3ArmMouse != null)
             {
                 _v3ArmMouse.Opacity = 0;
@@ -2749,15 +2754,16 @@ namespace DeskCat
             double typeK = 1 - Math.Exp(-dt * 20);
             if (_v3TypeArmLMove != null)
             {
-                double tx = 0.72 * hitL + 0.22 * _v3RowL * hitL + _v3FollowLX * outgoingLayer;
-                double ty = 2.05 * hitL + 0.52 * _v3RowL * hitL + _v3FollowLY * outgoingLayer;
+                // 跟手状态按设计坐标保存，手臂层的平移单位是窗口像素，必须乘画布比例，否则整条手臂会被甩离肩膀。
+                double tx = 0.72 * hitL + 0.22 * _v3RowL * hitL + _v3FollowLX * outgoingLayer * MaidV3CanvasScale;
+                double ty = 2.05 * hitL + 0.52 * _v3RowL * hitL + _v3FollowLY * outgoingLayer * MaidV3CanvasScale;
                 _v3TypeArmLMove.X += (tx - _v3TypeArmLMove.X) * typeK;
                 _v3TypeArmLMove.Y += (ty - _v3TypeArmLMove.Y) * typeK;
             }
             if (_v3TypeArmRMove != null)
             {
-                double tx = -0.72 * hitR - 0.22 * _v3RowR * hitR + _v3FollowRX * outgoingLayer;
-                double ty = 2.05 * hitR + 0.52 * _v3RowR * hitR + _v3FollowRY * outgoingLayer;
+                double tx = -0.72 * hitR - 0.22 * _v3RowR * hitR + _v3FollowRX * outgoingLayer * MaidV3CanvasScale;
+                double ty = 2.05 * hitR + 0.52 * _v3RowR * hitR + _v3FollowRY * outgoingLayer * MaidV3CanvasScale;
                 _v3TypeArmRMove.X += (tx - _v3TypeArmRMove.X) * typeK;
                 _v3TypeArmRMove.Y += (ty - _v3TypeArmRMove.Y) * typeK;
             }
@@ -4181,7 +4187,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.0";
+        private const string AppVer = "1.3.1";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -9568,6 +9574,13 @@ namespace DeskCat
                 double dx = cp.X - _lastCursor.X;
                 double dy = cp.Y - _lastCursor.Y;
                 double moved = Math.Abs(dx) + Math.Abs(dy);
+                // maidv3: 0.04 累积只看每帧真实位移，慢速移动也不能丢；活跃检测仍用 3px 阈值防抖。
+                if (_maidV3 && moved > 0)
+                {
+                    _mTargetX = Math.Max(-16, Math.Min(16, _mTargetX + dx * 0.04));
+                    _mTargetY = Math.Max(-9, Math.Min(9, _mTargetY + dy * 0.04));
+                    _lastMouseMove = _now;
+                }
                 if (moved > 3)
                 {
                     // 鼠标活动只更新鼠标时间, 不能写 _lastKeyActivity, 否则连续打字才触发的
@@ -9577,9 +9590,7 @@ namespace DeskCat
                     {
                         if (_maidV3)
                         {
-                            // 与原版柒嘿一致：累计物理鼠标位移，方向和幅度不再缩减。
-                            _mTargetX = Math.Max(-10, Math.Min(10, _mTargetX + dx * 0.04));
-                            _mTargetY = Math.Max(-6, Math.Min(6, _mTargetY + dy * 0.04));
+                            // 慢速位移已在上面累积；这里只需打断打字目标。
                         }
                         else
                         {
