@@ -1795,8 +1795,8 @@ namespace DeskCat
         }
 
         // ---------- 职业皮肤 ----------
-        private static readonly string[] SkinIds = { "default", "kuro", "maid", "maidv3" };
-        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "黑猫女仆", "女仆RigV3" };
+        private static readonly string[] SkinIds = { "default", "kuro", "maidv3" };
+        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "仆姆" };
 
         // 圆框/方框眼镜(上班族/学生/程序员共用)
         private void AddGlasses(Brush frame, bool square)
@@ -4244,7 +4244,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.3";
+        private const string AppVer = "1.3.4";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -5137,7 +5137,7 @@ namespace DeskCat
                 var item = new MenuItem { Header = SkinNames[i], IsCheckable = true };
                 string sid = SkinIds[i];
                 string sname = SkinNames[i];
-                Action act = delegate { ApplySkin(sid, true); ShowBubble(sid == "default" ? "回到柒嘿本体喵~" : (sid == "kuro" ? "呆猫上线喵~" : (sid == "maid" ? "女仆柒嘿报到喵~" : "换装完成喵！今天是" + sname)), 2.0); };
+                Action act = delegate { ApplySkin(sid, true); ShowBubble(sid == "default" ? "回到柒嘿本体喵~" : (sid == "kuro" ? "呆猫上线喵~" : "仆姆上线喵~"), 2.0); };
                 Stay(item, act);
                 skinMenu.Items.Add(item);
                 _skinItems.Add(item); _skinVals.Add(sid);

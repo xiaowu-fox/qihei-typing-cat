@@ -220,7 +220,8 @@
     "build": "powershell -ExecutionPolicy Bypass -File D:\\qihei-typing-cat\\build.ps1",
     "offline_shot": "黑色打字猫.exe --shot <png> --skin maidv3 --state idle --scale 1",
     "static_screenshot": "90_preview/wpf_v3_static.png",
-    "status": "打字逐键跟手、键位光圈、鼠标完整跟随、独立摆尾、眨眼/耳朵/静置生命感均已接入并通过真实运行抓帧验证。"
+    "status": "打字逐键跟手、键位光圈、鼠标完整跟随、独立摆尾、眨眼/耳朵/静置生命感均已接入并通过真实运行抓帧验证。",
+    "skin_display_name": "仆姆"
   },
   "verification": {
     "live_v3_follow": "1195 帧/40s：idle↔type↔mouse 进出过渡与眨眼无整猫透明或白闪，亮度均值稳定。",
@@ -229,6 +230,7 @@
     "note": "抓帧期间存在真实键盘输入，像素级逐键对比已用插桩日志过滤污染样本。",
     "v1_3_1_fixes": "1) 打字跟手位移换算为画布像素，修复手臂脱离身体；2) 握鼠层变换不再被隐藏旧姿势层覆盖，慢速鼠标位移也按 0.04 累积（上限 X±16/Y±9），握鼠手、鼠标、光圈与滚轮提示恢复同步跟随。",
     "v1_3_2_fixes": "打字双臂改为肩点锚定 MatrixTransform：肩部固定，指尖通过绕肩旋转与沿肩→指尖方向微伸缩跟随键位，放大到 1.47 倍抓帧确认肩部始终贴合身体且手指跟手正常。",
-    "v1_3_3_fixes": "握鼠层 maidv3_mouse_arm_cat.png 改为肩点锚定 MatrixTransform：肩部固定于身体，握鼠手/鼠标按 _v3MouseFollowX/Y 沿肩→握点方向微伸缩跟随，手、鼠标、左右键光圈、滚轮提示仍共用同一跟随位移；1.47 倍实时抓帧确认握鼠全段肩部贴合、鼠标与光圈同步。"
+    "v1_3_3_fixes": "握鼠层 maidv3_mouse_arm_cat.png 改为肩点锚定 MatrixTransform：肩部固定于身体，握鼠手/鼠标按 _v3MouseFollowX/Y 沿肩→握点方向微伸缩跟随，手、鼠标、左右键光圈、滚轮提示仍共用同一跟随位移；1.47 倍实时抓帧确认握鼠全段肩部贴合、鼠标与光圈同步。",
+    "v1_3_4_changes": "分层女仆猫 maidv3 正式命名为「仆姆」；移除旧「黑猫女仆」(maid) 立绘皮肤及其实素材与菜单入口；关闭运行状态框（debug=0）。"
   }
 }

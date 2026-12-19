@@ -42,7 +42,7 @@ $icoPath = Join-Path $root ($exeName -replace '\.exe$', '.ico')
 if (Test-Path $icoPath) { $argList += ('/win32icon:"' + $icoPath + '"') }
 $assetsDir = Join-Path $root 'assets'
 if (Test-Path $assetsDir) {
-  Get-ChildItem -LiteralPath $assetsDir -Filter 'maid*.png' -File | ForEach-Object {
+  Get-ChildItem -LiteralPath $assetsDir -Filter 'maidv3*.png' -File | ForEach-Object {
     $argList += ('/resource:"' + $_.FullName + '",' + $_.Name)
   }
 }
