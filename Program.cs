@@ -4244,7 +4244,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.4";
+        private const string AppVer = "1.3.5";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -4507,6 +4507,133 @@ namespace DeskCat
             win.Show();
         }
 
+        // v1.3.5: 多线程分片下载（GitHub Release 的 Azure 存储支持 Range）。
+        // 单线程下载在国内网络常被长时间限速；这里用多条连接并行拉取同一文件的不同区间，
+        // 统一写入预分配文件，失败自动回退旧的单线程 WebClient 下载。
+        private static int DownloadUpdateParallel(string url, string zipPath, long expectedSize, Action<long, long> onProgress, Action<int> onConnections)
+        {
+            string finalUrl = url;
+            long total = 0;
+            try
+            {
+                var probe = (HttpWebRequest)WebRequest.Create(url);
+                probe.UserAgent = "QiheiTypingCat-Updater";
+                probe.Timeout = 20000;
+                probe.ReadWriteTimeout = 20000;
+                probe.AllowAutoRedirect = true;
+                probe.AddRange(0, 0);
+                using (var resp = (HttpWebResponse)probe.GetResponse())
+                {
+                    if (resp.StatusCode != HttpStatusCode.PartialContent) return 0;
+                    string cr = resp.Headers["Content-Range"];
+                    if (!string.IsNullOrEmpty(cr))
+                    {
+                        int slash = cr.LastIndexOf('/');
+                        long parsed;
+                        if (slash >= 0 && long.TryParse(cr.Substring(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed)) total = parsed;
+                    }
+                    if (resp.ResponseUri != null) finalUrl = resp.ResponseUri.AbsoluteUri;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("分片探测失败，回退单线程: " + ex.Message);
+                return 0;
+            }
+            if (total <= 0) total = expectedSize;
+            if (total <= 0 || total < 2 * 1024 * 1024) return 0;
+
+            int parts = 6;
+            long chunk = (total + parts - 1) / parts;
+            if (chunk < 1024 * 1024) { parts = Math.Max(1, (int)(total / (1024 * 1024))); chunk = (total + parts - 1) / parts; }
+            if (parts <= 1) return 0;
+
+            try
+            {
+                if (onConnections != null) onConnections(parts);
+                using (var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) fs.SetLength(total);
+                long[] downloaded = new long[1];
+                int remaining = parts;
+                Exception firstErr = null;
+                object errLock = new object();
+                ManualResetEvent doneEvt = new ManualResetEvent(false);
+                for (int i = 0; i < parts; i++)
+                {
+                    int partIndex = i;
+                    ThreadPool.QueueUserWorkItem(delegate(object state)
+                    {
+                        int pi = (int)state;
+                        long start = (long)pi * chunk;
+                        long end = Math.Min(total - 1, start + chunk - 1);
+                        long pos = start;
+                        try
+                        {
+                            for (int attempt = 0; attempt < 4 && pos <= end; attempt++)
+                            {
+                                try
+                                {
+                                    var req = (HttpWebRequest)WebRequest.Create(finalUrl);
+                                    req.UserAgent = "QiheiTypingCat-Updater";
+                                    req.Timeout = 30000;
+                                    req.ReadWriteTimeout = 30000;
+                                    req.AllowAutoRedirect = true;
+                                    req.AddRange(pos, end);
+                                    using (var resp = (HttpWebResponse)req.GetResponse())
+                                    using (var rs = resp.GetResponseStream())
+                                    using (var fs = new FileStream(zipPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+                                    {
+                                        if (resp.StatusCode != HttpStatusCode.PartialContent) throw new IOException("服务器未返回分片内容");
+                                        fs.Seek(pos, SeekOrigin.Begin);
+                                        byte[] buf = new byte[64 * 1024];
+                                        int want;
+                                        while (pos <= end && (want = (int)Math.Min(buf.Length, end - pos + 1)) > 0)
+                                        {
+                                            int n = rs.Read(buf, 0, want);
+                                            if (n <= 0) break;
+                                            fs.Write(buf, 0, n);
+                                            pos += n;
+                                            Interlocked.Add(ref downloaded[0], n);
+                                        }
+                                        if (pos <= end) throw new IOException("分片连接提前结束");
+                                    }
+                                }
+                                catch
+                                {
+                                    if (attempt == 3) throw;
+                                    Thread.Sleep(400 * (attempt + 1));
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            lock (errLock) { if (firstErr == null) firstErr = ex; }
+                        }
+                        finally
+                        {
+                            if (Interlocked.Decrement(ref remaining) == 0) doneEvt.Set();
+                        }
+                    }, partIndex);
+                }
+                while (true)
+                {
+                    bool signaled = doneEvt.WaitOne(120);
+                    if (onProgress != null) onProgress(Interlocked.Read(ref downloaded[0]), total);
+                    if (signaled) break;
+                }
+                if (firstErr != null) throw new Exception("分片下载失败: " + firstErr.Message, firstErr);
+                if (downloaded[0] != total) throw new IOException("下载文件大小不完整");
+                try { using (var fs = new FileStream(zipPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) fs.Flush(true); } catch { }
+                Log("多线程分片下载完成: " + parts + " 线程, " + total + " 字节");
+                return parts;
+            }
+            catch (Exception ex)
+            {
+                Log("分片下载失败，回退单线程: " + ex.Message);
+                try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
+                return 0;
+            }
+        }
+
         // 下载便携版 zip 并启动隐藏 PowerShell 完成替换与重启; 失败回调恢复按钮
         private async void BeginDownloadAndApply(Window win, UpdateInfo info, ProgressBar bar, TextBlock status, Action onFail)
         {
@@ -4518,25 +4645,74 @@ namespace DeskCat
                 string zipPath = System.IO.Path.Combine(workDir, "Qihei-Portable-" + info.Tag + ".zip");
                 if (string.IsNullOrEmpty(info.ZipUrl)) throw new Exception("没有找到可用的便携版安装包");
 
-                using (var wc = new WebClient())
+                DateTime last = DateTime.Now; long lastBytes = 0; int lastPct = -1; int usedConns = 0;
+                Action<long, long> report = delegate(long received, long total)
                 {
-                    wc.Headers.Add("User-Agent", "QiheiTypingCat-Updater");
-                    DateTime last = DateTime.Now; long lastBytes = 0;
-                    wc.DownloadProgressChanged += delegate(object sender, DownloadProgressChangedEventArgs e)
+                    Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        bar.Value = e.ProgressPercentage;
+                        double pct = total > 0 ? received * 100.0 / total : 0;
+                        bar.Value = Math.Max(0, Math.Min(100, pct));
                         string extra = "";
                         DateTime now = DateTime.Now;
                         double sec = (now - last).TotalSeconds;
-                        if (sec >= 0.5)
+                        if (sec >= 0.45)
                         {
-                            double speed = (e.BytesReceived - lastBytes) / sec / 1024.0;
+                            double speed = (received - lastBytes) / sec / 1024.0;
                             extra = "  " + speed.ToString("0", CultureInfo.InvariantCulture) + " KB/s";
-                            last = now; lastBytes = e.BytesReceived;
+                            last = now; lastBytes = received;
                         }
-                        status.Text = "正在下载… " + e.ProgressPercentage + "%" + extra;
-                    };
-                    await wc.DownloadFileTaskAsync(new Uri(info.ZipUrl), zipPath);
+                        int ip = (int)pct;
+                        if (ip != lastPct || extra.Length > 0)
+                        {
+                            string mode = usedConns > 1 ? "（" + usedConns + " 线程加速）" : "";
+                            status.Text = "正在下载… " + ip + "%" + extra + mode;
+                            lastPct = ip;
+                        }
+                    }));
+                };
+                status.Text = "正在连接更新服务器…";
+                if (info.ZipSize > 0 && info.ZipSize < 2 * 1024 * 1024)
+                {
+                    // 极小的包直接用单线程即可
+                }
+                else
+                {
+                    int conns = await Task.Run(new Func<int>(delegate
+                    {
+                        return DownloadUpdateParallel(info.ZipUrl, zipPath, info.ZipSize, report, delegate(int c)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate { usedConns = c; }));
+                        });
+                    }));
+                    usedConns = conns;
+                    if (conns > 1)
+                    {
+                        bar.Value = 100;
+                        status.Text = "下载完成（" + conns + " 线程加速）";
+                    }
+                }
+                if (usedConns <= 1)
+                {
+                    using (var wc = new WebClient())
+                    {
+                        wc.Headers.Add("User-Agent", "QiheiTypingCat-Updater");
+                        DateTime wLast = DateTime.Now; long wLastBytes = 0;
+                        wc.DownloadProgressChanged += delegate(object sender, DownloadProgressChangedEventArgs e)
+                        {
+                            bar.Value = e.ProgressPercentage;
+                            string extra = "";
+                            DateTime now = DateTime.Now;
+                            double sec = (now - wLast).TotalSeconds;
+                            if (sec >= 0.5)
+                            {
+                                double speed = (e.BytesReceived - wLastBytes) / sec / 1024.0;
+                                extra = "  " + speed.ToString("0", CultureInfo.InvariantCulture) + " KB/s";
+                                wLast = now; wLastBytes = e.BytesReceived;
+                            }
+                            status.Text = "正在下载… " + e.ProgressPercentage + "%" + extra;
+                        };
+                        await wc.DownloadFileTaskAsync(new Uri(info.ZipUrl), zipPath);
+                    }
                 }
                 Log("更新包下载完成: " + zipPath);
                 status.Text = "正在准备安装…";
