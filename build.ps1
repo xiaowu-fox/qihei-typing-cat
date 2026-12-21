@@ -30,7 +30,9 @@ $refs = @(
   (Find-Dll 'GAC_MSIL'   'System.Xaml'),
   (Find-Dll 'GAC_MSIL'   'UIAutomationClient'),
   (Find-Dll 'GAC_MSIL'   'UIAutomationTypes'),
-  (Find-Dll 'GAC_MSIL'   'Microsoft.VisualBasic')
+  (Find-Dll 'GAC_MSIL'   'Microsoft.VisualBasic'),
+  (Find-Dll 'GAC_MSIL'   'System.IO.Compression'),
+  (Find-Dll 'GAC_MSIL'   'System.IO.Compression.FileSystem')
 )
 
 $csc    = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -40,12 +42,7 @@ foreach ($r in $refs) { $argList += ('/reference:"' + $r + '"') }
 # Embed the app icon (same code-point-built Chinese name) when present
 $icoPath = Join-Path $root ($exeName -replace '\.exe$', '.ico')
 if (Test-Path $icoPath) { $argList += ('/win32icon:"' + $icoPath + '"') }
-$assetsDir = Join-Path $root 'assets'
-if (Test-Path $assetsDir) {
-  Get-ChildItem -LiteralPath $assetsDir -Filter 'maidv3*.png' -File | ForEach-Object {
-    $argList += ('/resource:"' + $_.FullName + '",' + $_.Name)
-  }
-}
+# Extended skins are downloaded from GitHub skin packs instead of embedded in the exe
 $argList += ('"' + (Join-Path $build 'Program.cs') + '"')
 
 Write-Host 'Compiling...'

@@ -8,3 +8,6 @@
 *.obj
 obj/
 bin/
+
+# generated skin pack output
+release_skins/
