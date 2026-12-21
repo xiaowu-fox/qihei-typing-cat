@@ -11,7 +11,6 @@ ASSETS = os.path.join(ROOT, "assets")
 OUT_DIR = os.path.join(ROOT, "release_skins")
 BASE_URL = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/download/skins-v1/"
 
-QIYU_FRAMES = ["idle", "type_l", "type_r", "mouse", "mouse2", "blink", "happy", "tilt_l", "tilt_r", "sleep"]
 PUMU = [
     "maidv3_arm_l.png",
     "maidv3_body.png",
@@ -34,11 +33,31 @@ for _expr in ("blink", "happy", "sleep"):
     for _side in ("ear_l", "ear_r"):
         PUMU.append("maidv3_head_%s_%s.png" % (_expr, _side))
 
-QIYU = (
-    ["qiyu_frame_%s.png" % f for f in QIYU_FRAMES]
-    + ["qiyu_breath_%s.png" % f for f in QIYU_FRAMES]
-    + ["qiyu_gaze_%s.png" % g for g in ("center", "l", "r", "u", "d")]
-)
+QIYU = [
+    "qiyu_frame_idle.png",
+    "qiyu_frame_mouse.png",
+    "qiyu_frame_mouse2.png",
+    "qiyu_frame_happy.png",
+    "qiyu_frame_tilt_l_s.png",
+    "qiyu_frame_tilt_r_s.png",
+    "qiyu_frame_sleep.png",
+    "qiyu_breath_idle.png",
+    "qiyu_breath_mouse.png",
+    "qiyu_breath_mouse2.png",
+    "qiyu_breath_happy.png",
+    "qiyu_breath_tilt_l_s.png",
+    "qiyu_breath_tilt_r_s.png",
+    "qiyu_breath_sleep.png",
+    "qiyu_blink_eyes.png",
+    "qiyu_happy_head.png",
+    "qiyu_hand_l_down.png",
+    "qiyu_hand_l_up.png",
+    "qiyu_hand_r_down.png",
+    "qiyu_hand_r_up.png",
+    "qiyu_eyes_white.png",
+    "qiyu_eyes_iris.png",
+    "qiyu_eyes_clip.png",
+]
 
 PACKS = [
     {
@@ -54,8 +73,8 @@ PACKS = [
         "id": "qiyu",
         "skin_id": "qiyu",
         "name": "祁煜",
-        "version": "1.1.0",
-        "desc": "Q 版祁煜 · 逐帧敲键盘 / 呼吸感 / 眼神跟随 / 眨眼 / 脸红 / 歪头 / 专属睡姿",
+        "version": "1.2.0",
+        "desc": "Q 版祁煜 · 局部手型敲键盘 / 呼吸感 / 平滑眼神跟随 / 眨眼 / 局部开心脸红 / 小歪头 / 专属睡姿",
         "zip": "qiyu.zip",
         "files": QIYU,
     },

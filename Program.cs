@@ -454,9 +454,14 @@ namespace DeskCat
         private double _v3QiyuMousePhase, _v3QiyuPrevOffX, _v3QiyuPrevOffY;
         private bool _v3QiyuMouseB;
         private double _v3QiyuNextShy = 7.5, _v3QiyuShyUntil;
-        private Image _v3QiyuFade, _v3QiyuBreath, _v3QiyuEyes;
+        private Image _v3QiyuFade, _v3QiyuBreath, _v3QiyuEyes, _v3QiyuEyesWhite, _v3QiyuHandL, _v3QiyuHandR;
+        private Canvas _v3QiyuEyesHost;
         private TranslateTransform _v3QiyuEyesMove;
         private string _v3QiyuFadeKey = "", _v3QiyuGazeShown = "";
+        private string _v3QiyuHandLKey = "", _v3QiyuHandRKey = "";
+        private double _v3QiyuHandAlpha, _v3QiyuEyesAlpha;
+        private Image _v3QiyuBlink, _v3QiyuHappyHead;
+        private double _v3QiyuBlinkAlpha, _v3QiyuHappyAlpha;
         private double _v3QiyuFadeStart = -10, _v3QiyuFadeDur = 0.1, _v3QiyuFadeElapsed, _v3QiyuAnimTime;
         private double _v3QiyuCursorX, _v3QiyuCursorY, _v3QiyuGazeX, _v3QiyuGazeY;
         private TextBlock[] _v3QiyuZzz;
@@ -1967,15 +1972,15 @@ namespace DeskCat
                 desc = "黑猫女仆 · 敲键盘 / 鼠标跟随 / 眨眼 / 耳朵轻抖 / 摆尾",
                 url = SkinPackReleaseBase + "pumu.zip",
                 size = 11634083,
-                sha256 = "42f16e0a959d881717a336279cfccf5a37431fe6406f83ba033638d383eb452a"
+                sha256 = "89ec05547301e44527b46a2b11a1f8a1ae7b8bf7560d1904e386033e1d1706a2"
             });
             list.Add(new SkinPackEntry
             {
-                id = "qiyu", name = "祁煜", version = "1.1.0",
-                desc = "Q 版祁煜 · 逐帧敲键盘 / 呼吸感 / 眼神跟随 / 眨眼 / 脸红 / 歪头 / 专属睡姿",
+                id = "qiyu", name = "祁煜", version = "1.2.0",
+                desc = "Q 版祁煜 · 局部手型敲键盘 / 呼吸感 / 平滑眼神跟随 / 眨眼 / 局部开心脸红 / 小歪头 / 专属睡姿",
                 url = SkinPackReleaseBase + "qiyu.zip",
-                size = 19794092,
-                sha256 = "6241dcf9b6c08385ac27ccdf2501d7b38701e18f85eddbfb6e8e05ad5cc2cb02"
+                size = 17087059,
+                sha256 = "6475da0759c50b6b41046b314589f6f4e59aa8d56c86e508b6a6975e980e3420"
             });
             return list;
         }
@@ -2548,9 +2553,17 @@ namespace DeskCat
             _v3BodyBreath = _v3TypeBaseBreath = null;
             _v3TypeBaseMove = null;
             _v3QiyuTilt = null;
-            _v3QiyuFade = _v3QiyuBreath = _v3QiyuEyes = null;
+            _v3QiyuFade = _v3QiyuBreath = _v3QiyuEyes = _v3QiyuEyesWhite = null;
+            _v3QiyuEyesHost = null;
             _v3QiyuEyesMove = null;
+            _v3QiyuHandL = _v3QiyuHandR = null;
+            _v3QiyuBlink = _v3QiyuHappyHead = null;
             _v3QiyuFadeKey = _v3QiyuGazeShown = "";
+            _v3QiyuHandLKey = _v3QiyuHandRKey = "";
+            _v3QiyuHandAlpha = 0;
+            _v3QiyuEyesAlpha = 1;
+            _v3QiyuBlinkAlpha = 0;
+            _v3QiyuHappyAlpha = 0;
             _v3QiyuAnimTime = 0;
             _v3QiyuFadeElapsed = 0;
             _v3QiyuZzz = null;
@@ -2661,21 +2674,25 @@ namespace DeskCat
             }
             else
             {
-                // 祁煜整帧素材预解码，按键切换动作帧时不卡顿。
+                // 祁煜动作素材预解码，按键切换动作帧时不卡顿。
                 GetMaidV3HeadSource("qiyu_frame_idle.png");
-                GetMaidV3HeadSource("qiyu_frame_type_l.png");
-                GetMaidV3HeadSource("qiyu_frame_type_r.png");
                 GetMaidV3HeadSource("qiyu_frame_mouse.png");
                 GetMaidV3HeadSource("qiyu_frame_mouse2.png");
-                GetMaidV3HeadSource("qiyu_frame_blink.png");
                 GetMaidV3HeadSource("qiyu_frame_happy.png");
-                GetMaidV3HeadSource("qiyu_frame_tilt_l.png");
-                GetMaidV3HeadSource("qiyu_frame_tilt_r.png");
+                GetMaidV3HeadSource("qiyu_happy_head.png");
+                GetMaidV3HeadSource("qiyu_frame_tilt_l_s.png");
+                GetMaidV3HeadSource("qiyu_frame_tilt_r_s.png");
                 GetMaidV3HeadSource("qiyu_frame_sleep.png");
-                foreach (string f in new string[] { "idle", "type_l", "type_r", "mouse", "mouse2", "blink", "happy", "tilt_l", "tilt_r", "sleep" })
+                GetMaidV3HeadSource("qiyu_blink_eyes.png");
+                GetMaidV3HeadSource("qiyu_hand_l_down.png");
+                GetMaidV3HeadSource("qiyu_hand_l_up.png");
+                GetMaidV3HeadSource("qiyu_hand_r_down.png");
+                GetMaidV3HeadSource("qiyu_hand_r_up.png");
+                foreach (string f in new string[] { "idle", "mouse", "mouse2", "happy", "tilt_l_s", "tilt_r_s", "sleep" })
                     GetMaidV3HeadSource("qiyu_breath_" + f + ".png");
-                foreach (string g in new string[] { "center", "l", "r", "u", "d" })
-                    GetMaidV3HeadSource("qiyu_gaze_" + g + ".png");
+                GetMaidV3HeadSource("qiyu_eyes_white.png");
+                GetMaidV3HeadSource("qiyu_eyes_iris.png");
+                GetMaidV3HeadSource("qiyu_eyes_clip.png");
                 _v3QiyuFrameKey = "qiyu_frame_idle.png";
                 _v3QiyuMousePhase = 0;
                 _v3QiyuMouseB = false;
@@ -2700,17 +2717,82 @@ namespace DeskCat
                     _v3QiyuBreath.IsHitTestVisible = false;
                     _v3QiyuBreath.Visibility = Visibility.Visible;
                 }
-                _v3QiyuEyes = AddMaidV3Rect("qiyu_gaze_center.png", 0, 0, 1200, 1168);
-                if (_v3QiyuEyes != null)
+                // 眼神追踪：中性眼白底层 + 受眼框遮罩限制的独立虹膜层；只让眼球平滑移动，鼻子/嘴/睫毛保持不动。
+                _v3QiyuEyesWhite = AddMaidV3Rect("qiyu_eyes_white.png", 0, 0, 1200, 1168);
+                if (_v3QiyuEyesWhite != null)
                 {
-                    _v3QiyuEyes.IsHitTestVisible = false;
-                    _v3QiyuEyes.Visibility = Visibility.Visible;
+                    _v3QiyuEyesWhite.IsHitTestVisible = false;
+                    _v3QiyuEyesWhite.Visibility = Visibility.Visible;
+                }
+                BitmapImage irisBmp = GetMaidV3HeadSource("qiyu_eyes_iris.png");
+                BitmapImage eyeClipBmp = GetMaidV3HeadSource("qiyu_eyes_clip.png");
+                if (irisBmp != null && _maidV3Rig != null)
+                {
+                    double eyeK = MaidV3CanvasScale;
+                    var eyeHost = new Canvas
+                    {
+                        Width = 1200 * eyeK,
+                        Height = 1168 * eyeK,
+                        Margin = new Thickness(0, MaidV3OffsetY, 0, 0),
+                        IsHitTestVisible = false
+                    };
+                    if (eyeClipBmp != null) eyeHost.OpacityMask = new ImageBrush(eyeClipBmp) { Stretch = Stretch.Fill };
+                    var eyeImg = new Image
+                    {
+                        Width = 1200 * eyeK,
+                        Height = 1168 * eyeK,
+                        Source = irisBmp,
+                        IsHitTestVisible = false,
+                        Visibility = Visibility.Visible
+                    };
+                    RenderOptions.SetBitmapScalingMode(eyeImg, BitmapScalingMode.HighQuality);
                     _v3QiyuEyesMove = new TranslateTransform();
-                    _v3QiyuEyes.RenderTransform = _v3QiyuEyesMove;
-                    _v3QiyuGazeShown = "qiyu_gaze_center.png";
+                    eyeImg.RenderTransform = _v3QiyuEyesMove;
+                    eyeHost.Children.Add(eyeImg);
+                    _maidV3Rig.Children.Add(eyeHost);
+                    _v3QiyuEyesHost = eyeHost;
+                    _v3QiyuEyes = eyeImg;
+                    _v3QiyuGazeShown = "qiyu_eyes_iris.png";
                 }
                 _v3QiyuGazeX = _v3QiyuGazeY = 0;
                 _v3QiyuCursorX = _v3QiyuCursorY = 0;
+                // 眨眼局部层：只有眼睛区域换成闭眼，底图身体和头部保持像素不变。
+                _v3QiyuBlink = AddMaidV3Rect("qiyu_blink_eyes.png", 0, 0, 1200, 1168);
+                if (_v3QiyuBlink != null)
+                {
+                    _v3QiyuBlink.Opacity = 0;
+                    _v3QiyuBlink.IsHitTestVisible = false;
+                    _v3QiyuBlink.Visibility = Visibility.Collapsed;
+                }
+                _v3QiyuBlinkAlpha = 0;
+                // 开心/害羞：仅叠一层头部表情，握鼠/打字/键盘手势由底图保持，动作时手臂不会跳回键盘。
+                _v3QiyuHappyHead = AddMaidV3Rect("qiyu_happy_head.png", 0, 0, 1200, 1168);
+                if (_v3QiyuHappyHead != null)
+                {
+                    _v3QiyuHappyHead.Opacity = 0;
+                    _v3QiyuHappyHead.IsHitTestVisible = false;
+                    _v3QiyuHappyHead.Visibility = Visibility.Collapsed;
+                }
+                _v3QiyuHappyAlpha = 0;
+                // 打字手部局部层：底图始终是待机帧，只有袖口/手掌局部随左右手按键切换，身体和头部完全不换帧。
+                _v3QiyuHandL = AddMaidV3Rect("qiyu_hand_l_up.png", 0, 0, 1200, 1168);
+                if (_v3QiyuHandL != null)
+                {
+                    _v3QiyuHandL.Opacity = 0;
+                    _v3QiyuHandL.IsHitTestVisible = false;
+                    _v3QiyuHandL.Visibility = Visibility.Collapsed;
+                    _v3QiyuHandLKey = "qiyu_hand_l_up.png";
+                }
+                _v3QiyuHandR = AddMaidV3Rect("qiyu_hand_r_up.png", 0, 0, 1200, 1168);
+                if (_v3QiyuHandR != null)
+                {
+                    _v3QiyuHandR.Opacity = 0;
+                    _v3QiyuHandR.IsHitTestVisible = false;
+                    _v3QiyuHandR.Visibility = Visibility.Collapsed;
+                    _v3QiyuHandRKey = "qiyu_hand_r_up.png";
+                }
+                _v3QiyuHandAlpha = 0;
+                _v3QiyuEyesAlpha = 1;
             }
 
             _maidV3Fx = new Canvas { IsHitTestVisible = false };
@@ -3171,30 +3253,24 @@ namespace DeskCat
                 _v3QiyuMousePhase *= Math.Exp(-dt * 6.0);
             }
 
+            bool typePose = typing || _v3PulseL > 0.14 || _v3PulseR > 0.14;
             string key;
             if (sleeping)
             {
                 key = "qiyu_frame_sleep.png";
             }
-            else if (happy || shy)
-            {
-                key = "qiyu_frame_happy.png";
-            }
-            else if (blinking)
-            {
-                key = "qiyu_frame_blink.png";
-            }
             else if (_v3MouseReach > 0.30 || mouseActive)
             {
                 key = _v3QiyuMouseB ? "qiyu_frame_mouse2.png" : "qiyu_frame_mouse.png";
             }
-            else if (typing || _v3PulseL > 0.14 || _v3PulseR > 0.14)
+            else if (typePose)
             {
-                key = (_v3PulseR > _v3PulseL + 0.05) ? "qiyu_frame_type_r.png" : "qiyu_frame_type_l.png";
+                // 打字不再在两张整帧之间切换：底图固定待机帧，键盘动作由左右手局部层完成。
+                key = "qiyu_frame_idle.png";
             }
-            else if (calmIdle && Math.Abs(poseTilt) > 0.45)
+            else if (calmIdle && !(happy || shy) && Math.Abs(poseTilt) > 0.45)
             {
-                key = poseTilt < 0 ? "qiyu_frame_tilt_l.png" : "qiyu_frame_tilt_r.png";
+                key = poseTilt < 0 ? "qiyu_frame_tilt_l_s.png" : "qiyu_frame_tilt_r_s.png";
             }
             else
             {
@@ -3249,6 +3325,61 @@ namespace DeskCat
                 }
             }
 
+            // 打字手部局部层：底图保持待机帧不动，只让左右手局部随按键在按下/抬起之间切换。
+            // 这样打字时头发、脸、眼睛、衣服、键盘都来自同一张底图，不会出现整帧交替造成的全身抖动。
+            if (_v3QiyuHandL != null || _v3QiyuHandR != null)
+            {
+                bool typeHandsOn = typePose && key == "qiyu_frame_idle.png" && _v3QiyuFadeKey.Length == 0;
+                double handTarget = typeHandsOn ? 1.0 : 0.0;
+                _v3QiyuHandAlpha += (handTarget - _v3QiyuHandAlpha) * (1.0 - Math.Exp(-dt * (typeHandsOn ? 20.0 : 18.0)));
+                if (handTarget <= 0.0 && _v3QiyuHandAlpha < 0.02) _v3QiyuHandAlpha = 0.0;
+                bool showHands = _v3QiyuHandAlpha > 0.004;
+                if (_v3QiyuHandL != null)
+                {
+                    if (showHands)
+                    {
+                        string lk = _v3PulseL > 0.22 ? "qiyu_hand_l_down.png" : "qiyu_hand_l_up.png";
+                        if (!String.Equals(lk, _v3QiyuHandLKey, StringComparison.Ordinal))
+                        {
+                            BitmapImage lb = GetMaidV3HeadSource(lk);
+                            if (lb != null)
+                            {
+                                _v3QiyuHandL.Source = lb;
+                                _v3QiyuHandLKey = lk;
+                            }
+                        }
+                        _v3QiyuHandL.Opacity = _v3QiyuHandAlpha;
+                        _v3QiyuHandL.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        _v3QiyuHandL.Visibility = Visibility.Collapsed;
+                    }
+                }
+                if (_v3QiyuHandR != null)
+                {
+                    if (showHands)
+                    {
+                        string rk = _v3PulseR > 0.22 ? "qiyu_hand_r_down.png" : "qiyu_hand_r_up.png";
+                        if (!String.Equals(rk, _v3QiyuHandRKey, StringComparison.Ordinal))
+                        {
+                            BitmapImage rb = GetMaidV3HeadSource(rk);
+                            if (rb != null)
+                            {
+                                _v3QiyuHandR.Source = rb;
+                                _v3QiyuHandRKey = rk;
+                            }
+                        }
+                        _v3QiyuHandR.Opacity = _v3QiyuHandAlpha;
+                        _v3QiyuHandR.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        _v3QiyuHandR.Visibility = Visibility.Collapsed;
+                    }
+                }
+            }
+
             // 呼吸感：专用上半身层缓慢抬起再落下，腿、手、键盘保持不动，不是整图晃动。
             // 睡眠时呼吸节奏放慢加深，像安稳地睡着。
             bool sleepKey = key.Contains("sleep");
@@ -3259,37 +3390,70 @@ namespace DeskCat
 
             UpdateQiyuSleepFx(sleeping, dt);
 
-            // 眼神跟随鼠标：只在睁眼正头帧启用，随呼吸高度一起轻微上下移动。
-            bool eyesAllowed = !(key.Contains("blink") || key.Contains("happy") || key.Contains("tilt") || sleepKey);
-            _v3QiyuGazeX += (_v3QiyuCursorX - _v3QiyuGazeX) * (1 - Math.Exp(-dt * 9.0));
-            _v3QiyuGazeY += (_v3QiyuCursorY - _v3QiyuGazeY) * (1 - Math.Exp(-dt * 9.0));
-            string gKey = "qiyu_gaze_center.png";
-            double ax = Math.Abs(_v3QiyuGazeX), ay = Math.Abs(_v3QiyuGazeY);
-            if (Math.Max(ax, ay) > 0.12)
+            // 眨眼改为仅眼睛局部的闭眼层：底图、身体、头发和打字手都不换帧，不再整身闪一下。
+            bool blinkShow = blinking && !(happy || shy) && key == "qiyu_frame_idle.png" && _v3QiyuFadeKey.Length == 0;
+            if (_v3QiyuBlink != null)
             {
-                if (ax >= ay * 0.85) gKey = _v3QiyuGazeX > 0 ? "qiyu_gaze_r.png" : "qiyu_gaze_l.png";
-                else gKey = _v3QiyuGazeY > 0 ? "qiyu_gaze_d.png" : "qiyu_gaze_u.png";
-            }
-            if (_v3QiyuEyes != null)
-            {
-                if (!eyesAllowed)
+                _v3QiyuBlinkAlpha += ((blinkShow ? 1.0 : 0.0) - _v3QiyuBlinkAlpha) * (1.0 - Math.Exp(-dt * (blinkShow ? 38.0 : 24.0)));
+                if (!blinkShow && _v3QiyuBlinkAlpha < 0.01) _v3QiyuBlinkAlpha = 0;
+                if (_v3QiyuBlinkAlpha > 0.004)
                 {
-                    _v3QiyuEyes.Opacity = 0;
+                    if (_v3QiyuBlink.Source == null)
+                    {
+                        BitmapImage bb = GetMaidV3HeadSource("qiyu_blink_eyes.png");
+                        if (bb != null) _v3QiyuBlink.Source = bb;
+                    }
+                    _v3QiyuBlink.Opacity = _v3QiyuBlinkAlpha;
+                    _v3QiyuBlink.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    if (!String.Equals(gKey, _v3QiyuGazeShown, StringComparison.Ordinal))
-                    {
-                        BitmapImage gbmp = GetMaidV3HeadSource(gKey);
-                        if (gbmp != null)
-                        {
-                            _v3QiyuEyes.Source = gbmp;
-                            _v3QiyuGazeShown = gKey;
-                        }
-                    }
-                    _v3QiyuEyes.Opacity = fadeA;
+                    _v3QiyuBlink.Visibility = Visibility.Collapsed;
                 }
-                if (_v3QiyuEyesMove != null) _v3QiyuEyesMove.Y = -2.2 * breathAmt * MaidV3CanvasScale;
+            }
+
+            // 开心/害羞：仅头部表情层淡入淡出，身体保持当前手势（握鼠/键盘/打字手）。
+            double happyTarget = ((happy || shy) && !sleeping && !key.Contains("tilt") && !key.Contains("sleep")) ? 1.0 : 0.0;
+            _v3QiyuHappyAlpha += (happyTarget - _v3QiyuHappyAlpha) * (1.0 - Math.Exp(-dt * (happyTarget > _v3QiyuHappyAlpha ? 12.0 : 9.0)));
+            if (happyTarget <= 0.0 && _v3QiyuHappyAlpha < 0.01) _v3QiyuHappyAlpha = 0.0;
+            if (_v3QiyuHappyHead != null)
+            {
+                if (_v3QiyuHappyAlpha > 0.004)
+                {
+                    if (_v3QiyuHappyHead.Source == null)
+                    {
+                        BitmapImage hb = GetMaidV3HeadSource("qiyu_happy_head.png");
+                        if (hb != null) _v3QiyuHappyHead.Source = hb;
+                    }
+                    _v3QiyuHappyHead.Opacity = _v3QiyuHappyAlpha;
+                    _v3QiyuHappyHead.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    _v3QiyuHappyHead.Visibility = Visibility.Collapsed;
+                }
+            }
+
+            // 眼神跟随鼠标：固定使用中心眼神层，按平滑后的鼠标方向连续平移（不再硬切方向帧），
+            // 同时加一点眼缓动，移动时柔和不跳。
+            bool eyesAllowed = !(blinkShow || happy || shy || key.Contains("tilt") || sleepKey);
+            _v3QiyuGazeX += (_v3QiyuCursorX - _v3QiyuGazeX) * (1 - Math.Exp(-dt * 7.2));
+            _v3QiyuGazeY += (_v3QiyuCursorY - _v3QiyuGazeY) * (1 - Math.Exp(-dt * 7.2));
+            _v3QiyuEyesAlpha += ((eyesAllowed ? 1.0 : 0.0) - _v3QiyuEyesAlpha) * (1.0 - Math.Exp(-dt * (eyesAllowed ? 14.0 : 22.0)));
+            bool eyeRigVisible = _v3QiyuEyesAlpha >= 0.002;
+            double eyeRigOpacity = eyeRigVisible ? _v3QiyuEyesAlpha * fadeA : 0.0;
+            if (_v3QiyuEyesWhite != null) _v3QiyuEyesWhite.Opacity = eyeRigOpacity;
+            if (_v3QiyuEyes != null)
+            {
+                _v3QiyuEyes.Opacity = eyeRigOpacity;
+                if (_v3QiyuEyesMove != null)
+                {
+                    // 让眼球在眼框内连续平移（配合限制层，不会露出眼外或带动鼻子/嘴），软限幅避免贴到眼角。
+                    double gx = Math.Tanh(_v3QiyuGazeX * 1.15) * 11.5;
+                    double gy = Math.Tanh(_v3QiyuGazeY * 1.15) * 5.8;
+                    _v3QiyuEyesMove.X = gx * MaidV3CanvasScale;
+                    _v3QiyuEyesMove.Y = gy * MaidV3CanvasScale;
+                }
             }
         }
 
@@ -5337,7 +5501,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.9";
+        private const string AppVer = "1.3.10";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
