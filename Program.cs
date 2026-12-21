@@ -718,6 +718,7 @@ namespace DeskCat
         private TextBox _askBox;
         private Button _askSend, _themeBtn;
         private Border _askBar;
+        private Window _quickWin;
         // ---- 外部大模型 API: 运行时使用; 保存时三项经 DPAPI(当前用户)加密落地, 重启自动恢复 ----
         private string _aiBaseUrl = "";
         private string _aiKey = "";
@@ -4244,7 +4245,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.5";
+        private const string AppVer = "1.3.6";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -4986,7 +4987,7 @@ namespace DeskCat
                     <TextBox x:Name=""AskInput"" Background=""Transparent"" BorderThickness=""0"" BorderBrush=""Transparent""
                              Foreground=""{DynamicResource MmText}"" CaretBrush=""{DynamicResource MmAccent}""
                              FontSize=""12.5"" FontFamily=""Microsoft YaHei"" VerticalAlignment=""Center"" VerticalContentAlignment=""Center""/>
-                    <TextBlock x:Name=""AskHint"" Text=""问我任何问题，回车或点「问」…"" IsHitTestVisible=""False""
+                    <TextBlock x:Name=""AskHint"" Text=""问我问题，或输入「变大一些」快捷设置…"" IsHitTestVisible=""False""
                                Foreground=""{DynamicResource MmMuted}"" FontSize=""12"" FontFamily=""Microsoft YaHei""
                                VerticalAlignment=""Center""/>
                   </Grid>
@@ -4994,7 +4995,7 @@ namespace DeskCat
                   <Button x:Name=""ThemeBtn"" Grid.Column=""2"" Content=""◐"" Style=""{StaticResource AskCircle}"" Margin=""6,0,0,0"" ToolTip=""切换菜单黑白主题""/>
                 </Grid>
               </Border>
-              <UniformGrid IsItemsHost=""True"" Rows=""3"" Columns=""3"" HorizontalAlignment=""Center""
+              <UniformGrid IsItemsHost=""True"" Rows=""2"" Columns=""3"" HorizontalAlignment=""Center""
                           KeyboardNavigation.DirectionalNavigation=""Cycle""/>
             </StackPanel>
           </Border>
@@ -5304,7 +5305,7 @@ namespace DeskCat
             var wAuto = new MenuItem { Header = "按IP自动定位" };
             wAuto.Click += delegate { _wCity = ""; _wAuto = true; _wLat = double.NaN; _wLon = double.NaN; _geoKey = "\x01"; SaveSettings(); FetchWeather(); ShowBubble("重新定位中喵…", 1.5); };
             weatherMenu.Items.Add(wAuto);
-            _menu.Items.Add(weatherMenu);
+            // v1.3.6 精简主菜单: 天气/交互/键盘皮肤/管家 收进「更多」，常用项只保留 皮肤/大小/设置/归位/退出
 
             // 皮肤
             var skinMenu = new MenuItem { Header = "皮肤", Icon = MakeIcon("skin") };
@@ -5360,24 +5361,12 @@ namespace DeskCat
                 _irritItems.Add(item); _irritVals.Add(iv);
             }
             interMenu.Items.Add(irritMenu);
-            _menu.Items.Add(interMenu);
-
-            // 设置(开关 + 外观 + 系统)
-            _menu.Items.Add(BuildSettingsMenu());
-
-            // 键盘皮肤
-            _menu.Items.Add(BuildKeyboardSkinMenu());
-
-            // 管家
-            var mgr = new MenuItem { Header = "管家", Icon = MakeIcon("monitor") };
-            mgr.Click += delegate { ShowManager(); };
-            _menu.Items.Add(mgr);
 
             // 大小
             var sizeMenu = new MenuItem { Header = "大小", Icon = MakeIcon("size") };
-            string[] names = { "小", "中", "大" };
-            double[] scales = { 0.75, 1.0, 1.3 };
-            for (int i = 0; i < 3; i++)
+            string[] names = { "小", "中", "大", "特大" };
+            double[] scales = { 0.75, 1.0, 1.3, 1.6 };
+            for (int i = 0; i < names.Length; i++)
             {
                 var item = new MenuItem { Header = names[i], IsCheckable = true };
                 double s = scales[i];
@@ -5389,6 +5378,19 @@ namespace DeskCat
             sizeMenu.Items.Add(new Separator());
             sizeMenu.Items.Add(new MenuItem { Header = "按住Ctrl+滚轮=无极缩放", IsEnabled = false });
             _menu.Items.Add(sizeMenu);
+
+            // 设置(外观/功能开关/问答/系统 四个子菜单)
+            _menu.Items.Add(BuildSettingsMenu());
+
+            // 更多: 低频功能收纳，避免主菜单铺满 9 格
+            var moreMenu = new MenuItem { Header = "更多", Icon = MakeIcon("monitor") };
+            moreMenu.Items.Add(weatherMenu);
+            moreMenu.Items.Add(interMenu);
+            moreMenu.Items.Add(BuildKeyboardSkinMenu());
+            var mgr = new MenuItem { Header = "管家", Icon = MakeIcon("monitor") };
+            mgr.Click += delegate { ShowManager(); };
+            moreMenu.Items.Add(mgr);
+            _menu.Items.Add(moreMenu);
 
             var reset = new MenuItem { Header = "归位", Icon = MakeIcon("reset") };
             reset.Click += delegate { ResetPosition(); };
@@ -5657,6 +5659,212 @@ namespace DeskCat
             if (_askBar != null) _askBar.Visibility = _askMode == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        // v1.3.6 问答窗快捷设置：识别「变大一些」「换皮肤」等意图后，在模型旁弹出可点的选项卡片
+        private void ShowQuickChoices(string title, string hint, string[] labels, Action<int> onPick)
+        {
+            try { if (_quickWin != null) _quickWin.Close(); } catch { }
+            _menuSticky = false;
+            try { if (_menu != null) _menu.IsOpen = false; } catch { }
+            var win = new Window
+            {
+                Title = title, Width = 340, SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this,
+                ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true,
+                AllowsTransparency = true, WindowStyle = WindowStyle.None, Background = Brushes.Transparent
+            };
+            _quickWin = win;
+            var card = new Border
+            {
+                Margin = new Thickness(12),
+                Background = new SolidColorBrush(Color.FromRgb(0x20, 0x22, 0x2B)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x34, 0x38, 0x47)),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15),
+                Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 0, Opacity = 0.5, Color = Colors.Black }
+            };
+            var sp = new StackPanel { Margin = new Thickness(18, 14, 18, 16) };
+            var head = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            head.Children.Add(new TextBlock
+            {
+                Text = title, Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold,
+                FontFamily = new FontFamily("Microsoft YaHei"), VerticalAlignment = VerticalAlignment.Center
+            });
+            var close = new Button
+            {
+                Content = "✕", Width = 28, Height = 28, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA2, 0xB8)),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontSize = 11,
+                Cursor = Cursors.Hand, Template = RoundedBtnTemplate(false)
+            };
+            Grid.SetColumn(close, 1);
+            close.Click += delegate { try { win.Close(); } catch { } };
+            head.Children.Add(close);
+            sp.Children.Add(head);
+            if (!string.IsNullOrEmpty(hint))
+            {
+                sp.Children.Add(new TextBlock
+                {
+                    Text = hint, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA2, 0xB8)),
+                    FontSize = 11.5, FontFamily = new FontFamily("Microsoft YaHei"),
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8)
+                });
+            }
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int idx = i;
+                var b = new Button
+                {
+                    Content = labels[i], Height = 36, Margin = new Thickness(0, 5, 0, 0),
+                    Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x31, 0x42)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(0x3D, 0x44, 0x5A)), BorderThickness = new Thickness(1),
+                    FontSize = 13, FontFamily = new FontFamily("Microsoft YaHei"), Cursor = Cursors.Hand,
+                    HorizontalContentAlignment = System.Windows.HorizontalAlignment.Center
+                };
+                b.Template = RoundedBtnTemplate(false);
+                b.Click += delegate
+                {
+                    try { if (_quickWin == win) _quickWin = null; win.Close(); } catch { }
+                    try { if (onPick != null) onPick(idx); } catch (Exception ex) { Log("快捷设置执行失败: " + ex.Message); }
+                };
+                sp.Children.Add(b);
+            }
+            card.Child = sp;
+            win.Content = card;
+            win.Closed += delegate { if (_quickWin == win) _quickWin = null; };
+            win.Show();
+            try { win.Activate(); } catch { }
+        }
+
+        private void ShowQuickSizeChoices()
+        {
+            double[] vals = { 0.75, 1.0, 1.3, 1.6 };
+            string[] names = { "小 · 0.75×", "中 · 1.00×", "大 · 1.30×", "特大 · 1.60×" };
+            string[] labels = new string[vals.Length];
+            for (int i = 0; i < vals.Length; i++) labels[i] = names[i] + (Math.Abs(_scale - vals[i]) < 0.01 ? "（当前）" : "");
+            ShowQuickChoices("调整大小", "当前 " + _scale.ToString("0.00", CultureInfo.InvariantCulture) + "×，选一个立即生效：", labels, delegate(int i)
+            {
+                SetScale(vals[i]);
+                ShowBubble("大小换成「" + names[i].Split(' ')[0] + "」啦喵~", 1.7);
+            });
+        }
+
+        private void ShowQuickSkinChoices()
+        {
+            string[] labels = new string[SkinIds.Length];
+            for (int i = 0; i < SkinIds.Length; i++) labels[i] = SkinNames[i] + (SkinIds[i] == _skin ? "（当前）" : "");
+            ShowQuickChoices("选择皮肤", "点一个就换装：", labels, delegate(int i)
+            {
+                string sid = SkinIds[i];
+                ApplySkin(sid, true);
+                ShowBubble(sid == "default" ? "回到柒嘿本体喵~" : (sid == "kuro" ? "呆猫上线喵~" : "仆姆上线喵~"), 2.0);
+            });
+        }
+
+        private void ShowQuickThemeChoices()
+        {
+            string[] labels = { "深色菜单" + (_menuLight ? "" : "（当前）"), "浅色菜单" + (_menuLight ? "（当前）" : "") };
+            ShowQuickChoices("菜单主题", "选择菜单的黑白配色：", labels, delegate(int i)
+            {
+                bool wantLight = i == 1;
+                if (_menuLight != wantLight) ToggleMenuTheme();
+                ShowBubble(wantLight ? "菜单换成浅色啦喵" : "菜单换成深色啦喵", 1.6);
+            });
+        }
+
+        private void ShowQuickChatChoices()
+        {
+            string[] names = { "话痨", "标准", "安静", "极安静" };
+            string[] labels = new string[names.Length];
+            for (int i = 0; i < names.Length; i++) labels[i] = names[i] + (i == _chatLevel ? "（当前）" : "");
+            ShowQuickChoices("碎碎念频率", "希望我多久念叨一次？", labels, delegate(int i)
+            {
+                _chatLevel = i; SaveSettings(); SyncMenuChecks();
+                ShowBubble("碎碎念调成「" + names[i] + "」啦喵", 1.6);
+            });
+        }
+
+        private void ShowQuickSleepChoices()
+        {
+            string[] names = { "30秒", "1分钟", "2分钟", "5分钟", "不睡觉" };
+            int[] vals = { 30, 60, 120, 300, 0 };
+            string[] labels = new string[names.Length];
+            for (int i = 0; i < names.Length; i++) labels[i] = names[i] + (vals[i] == _sleepIdleSec ? "（当前）" : "");
+            ShowQuickChoices("睡觉等待", "多久不打字就眯一会？", labels, delegate(int i)
+            {
+                _sleepIdleSec = vals[i]; SaveSettings(); SyncMenuChecks();
+                ShowBubble(vals[i] == 0 ? "好喵，不睡了，陪你一直工作喵" : names[i] + "没打字就眯一会睡喵~", 1.8);
+            });
+        }
+
+        private void ShowQuickToggle(string title, string hint, Func<bool> get, Action<bool> set, string onMsg, string offMsg)
+        {
+            bool cur = get();
+            string[] labels = { "开启" + (cur ? "（当前）" : ""), "关闭" + (cur ? "" : "（当前）") };
+            ShowQuickChoices(title, hint, labels, delegate(int i)
+            {
+                bool want = i == 0;
+                if (get() != want) { set(want); SaveSettings(); }
+                ShowBubble(want ? onMsg : offMsg, 1.8);
+            });
+        }
+
+        private string NormalizeQuickText(string q)
+        {
+            return Regex.Replace((q ?? "").Trim().ToLowerInvariant(), @"[\s，。！？、,.!?~～]+", "");
+        }
+
+        // 返回 true 表示这句话已当作快捷设置处理(已弹出选项卡片)，不再交给问答引擎
+        private bool TryHandleQuickSetting(string q)
+        {
+            string qn = NormalizeQuickText(q);
+            if (qn.Length == 0) return false;
+            bool sizeHit = IsAny(qn, "变大", "变小", "大一点", "小一点", "大些", "小些", "大点", "小点", "放大", "缩小", "调大", "调小", "太大", "太小", "大小", "尺寸", "缩放")
+                || qn == "大" || qn == "小" || qn == "中";
+            if (sizeHit) { ShowQuickSizeChoices(); return true; }
+            if (IsAny(qn, "换皮肤", "换装", "皮肤", "仆姆", "呆猫", "柒嘿", "换角色")) { ShowQuickSkinChoices(); return true; }
+            if (IsAny(qn, "菜单主题", "深浅主题", "黑白主题", "主题", "深色", "浅色", "菜单颜色")) { ShowQuickThemeChoices(); return true; }
+            if (IsAny(qn, "碎碎念", "话痨", "安静点", "安静", "太吵", "啰嗦", "少说话", "多说话")) { ShowQuickChatChoices(); return true; }
+            if (IsAny(qn, "睡觉等待", "打瞌睡", "睡多久", "别睡", "不睡", "睡觉")) { ShowQuickSleepChoices(); return true; }
+            if (IsAny(qn, "全屏探头", "全屏", "看视频", "打游戏"))
+            {
+                ShowQuickToggle("全屏贴边探头", "全屏看视频/玩游戏时是否只探出猫头？", () => _autoHideFs, v => _autoHideFs = v,
+                    "好喵，全屏也一直陪着你喵", "全屏时我躲到边缘探头喵");
+                return true;
+            }
+            if (IsAny(qn, "密码保护", "眼罩", "输密码"))
+            {
+                ShowQuickToggle("密码保护", "输密码时自动戴眼罩并隐藏飘字？", () => _privacyProtect, v => _privacyProtect = v,
+                    "密码保护开好啦喵", "密码保护关掉啦喵");
+                return true;
+            }
+            if (IsAny(qn, "音乐律动", "音符", "跟着音乐", "摇头"))
+            {
+                ShowQuickToggle("音乐律动", "听歌时跟着节奏晃并飘音符？", () => _musicGroove, v => { _musicGroove = v; if (!v) _musicActive = false; },
+                    "放音乐时我会跟着晃喵", "音乐律动关掉啦喵");
+                return true;
+            }
+            if (IsAny(qn, "眼神变化", "眼神", "看来看去"))
+            {
+                ShowQuickToggle("眼神变化", "让眼睛随机看来看去？", () => _eyeExpr, v => _eyeExpr = v,
+                    "眼睛活过来啦，我会看来看去喵", "眼神定住啦喵");
+                return true;
+            }
+            if (IsAny(qn, "天气角标", "角标"))
+            {
+                ShowQuickToggle("天气角标", "在头顶显示天气小角标？", () => _chipShow,
+                    v => { _chipShow = v; _chip.Visibility = (v && !IsPeekingNow) ? Visibility.Visible : Visibility.Collapsed; },
+                    "天气角标显示出来喵", "天气角标藏起来啦");
+                return true;
+            }
+            if (IsAny(qn, "开机自启", "自启动", "开机启动", "开机自动"))
+            {
+                ShowQuickToggle("开机自启", "开机后自动启动打字猫？", IsAutoStart, v => SetAutoStart(v),
+                    "好喵，下次开机我就来陪你", "开机自启关掉啦喵");
+                return true;
+            }
+            return false;
+        }
+
         private void SubmitAsk()
         {
             if (_askBox == null) return;
@@ -5669,6 +5877,7 @@ namespace DeskCat
                 return;
             }
             if (_askMode == 0) { ShowBubble("问答已关闭，可在设置里开启喵", 2.0); return; }
+            if (TryHandleQuickSetting(q)) { _askBox.Text = ""; return; }
             if (_askMode == 1)
             {
                 // 本地规则引擎, 离线可用, 不联网
@@ -5832,7 +6041,7 @@ namespace DeskCat
             // —— 身份/问候(最高频, 先判) ——
             if (IsAny(q, "你是谁", "你叫什么", "名字", "叫啥")) return "我是柒嘿，一只黑色打字猫，专门趴在你桌面上陪你打字喵";
             if (IsAny(q, "你好", "您好", "嗨", "hi", "hello", "在吗", "在么")) return "你好喵，我在呢，今天也要元气满满哦";
-            if (IsAny(q, "你会什么", "能干什么", "有什么功能", "会啥")) return "我会陪你打字、看天气、报电脑状态、随机碎碎念，还会跟着音乐晃，摸摸我的头还会呼噜喵";
+            if (IsAny(q, "你会什么", "能干什么", "有什么功能", "会啥")) return "我会陪你打字、看天气、报电脑状态、随机碎碎念，还会跟着音乐晃，摸摸我的头还会呼噜喵；在问答框输入「变大一些」「换皮肤」「安静一点」还能直接快捷设置喵";
             // —— 天气 ——
             if (q.Contains("天气") || q.Contains("气温") || q.Contains("下雨") || q.Contains("冷不冷") || q.Contains("热不热") || q.Contains("多少度"))
                 return AnswerWeather();
@@ -6232,49 +6441,55 @@ namespace DeskCat
                 return ParseAiReply(await sr.ReadToEndAsync());
         }
 
-        // v8.0 设置菜单: 外观 + 开关 + 系统
+        // v1.3.6 精简设置菜单: 顶层只保留 外观 / 功能开关 / 问答 / 系统 四个子菜单，减少滚动和嵌套深度
         private MenuItem BuildSettingsMenu()
         {
             var s = new MenuItem { Header = "设置", Icon = MakeIcon("gear") };
+
             // —— 外观 ——
-            var cpOpen = new MenuItem { Header = "调色板（毛色/眼睛/内耳）", FontWeight = FontWeights.SemiBold };
+            var look = new MenuItem { Header = "外观", FontWeight = FontWeights.SemiBold };
+            var cpOpen = new MenuItem { Header = "调色板（毛色/眼睛/内耳）" };
             Stay(cpOpen, delegate { ShowColorPanel(0); });
-            s.Items.Add(cpOpen);
+            look.Items.Add(cpOpen);
             var cpEye = new MenuItem { Header = "只调眼睛颜色…" };
             Stay(cpEye, delegate { ShowColorPanel(1); });
-            s.Items.Add(cpEye);
+            look.Items.Add(cpEye);
             var cpEar = new MenuItem { Header = "只调内耳颜色…" };
             Stay(cpEar, delegate { ShowColorPanel(2); });
-            s.Items.Add(cpEar);
+            look.Items.Add(cpEar);
             var face = new MenuItem { Header = "捏脸（眼/耳/脸/体型）" };
             face.Items.Add(BuildStepMenu("眼睛", FaceEyeSteps, new string[] { "小", "偏小", "默认", "偏大", "大" }, _faceEye, SetFaceEye));
             face.Items.Add(BuildStepMenu("耳朵", FaceEarSteps, new string[] { "小", "偏小", "默认", "偏大", "大" }, _faceEar, SetFaceEar));
             face.Items.Add(BuildStepMenu("脸型", FaceHeadSteps, new string[] { "瘦", "偏瘦", "默认", "偏圆", "圆" }, _faceHead, SetFaceHead));
             face.Items.Add(BuildStepMenu("体型", FaceBodySteps, new string[] { "瘦", "偏瘦", "默认", "偏胖", "胖" }, _faceBody, SetFaceBody));
-            s.Items.Add(face);
+            look.Items.Add(face);
             var kbSize = new MenuItem { Header = "键鼠大小（无级调节）" };
             Stay(kbSize, delegate { ShowDeskSize(); });
-            s.Items.Add(kbSize);
+            look.Items.Add(kbSize);
             var themeItem = new MenuItem { Header = "菜单黑白主题切换" };
             Stay(themeItem, delegate { ToggleMenuTheme(); });
-            s.Items.Add(themeItem);
-            s.Items.Add(new Separator());
-            // —— 开关 ——
-            AddToggle(s, "全屏时贴边探头(视频/游戏)", () => _autoHideFs, v => _autoHideFs = v,
+            look.Items.Add(themeItem);
+            s.Items.Add(look);
+
+            // —— 功能开关 ——
+            var sw = new MenuItem { Header = "功能开关", FontWeight = FontWeights.SemiBold };
+            AddToggle(sw, "全屏时贴边探头(视频/游戏)", () => _autoHideFs, v => _autoHideFs = v,
                 "全屏打游戏看视频时我只探出个猫头；平时把猫拖到屏幕左/右/下边缘松手，也会自动缩进去探头，点一下猫头就滑出来喵", "好喵，全屏也一直陪着你喵");
-            AddToggle(s, "   └ 浏览器全屏也算(看网页视频)", () => _hideInBrowserFs, v => _hideInBrowserFs = v,
+            AddToggle(sw, "   └ 浏览器全屏也算(看网页视频)", () => _hideInBrowserFs, v => _hideInBrowserFs = v,
                 "浏览器全屏看视频时我也探头喵", "浏览器全屏不躲啦，只躲游戏和播放器喵");
-            AddToggle(s, "密码保护(自动戴眼罩)", () => _privacyProtect, v => _privacyProtect = v,
+            AddToggle(sw, "密码保护(自动戴眼罩)", () => _privacyProtect, v => _privacyProtect = v,
                 "输密码时我会戴上眼罩，飘字也帮你打码喵", "密码保护关掉啦喵");
-            AddToggle(s, "音乐律动(音符+摇头)", () => _musicGroove, v => { _musicGroove = v; if (!v) _musicActive = false; },
+            AddToggle(sw, "音乐律动(音符+摇头)", () => _musicGroove, v => { _musicGroove = v; if (!v) _musicActive = false; },
                 "放音乐时我会跟着晃喵", "音乐律动关掉啦喵");
-            AddToggle(s, "眼神变化(看来看去)", () => _eyeExpr, v => _eyeExpr = v,
+            AddToggle(sw, "眼神变化(看来看去)", () => _eyeExpr, v => _eyeExpr = v,
                 "眼睛活过来啦，我会看来看去喵", "眼神定住啦喵");
-            AddToggle(s, "显示天气角标", () => _chipShow, v => { _chipShow = v; _chip.Visibility = (v && !IsPeekingNow) ? Visibility.Visible : Visibility.Collapsed; },
+            AddToggle(sw, "显示天气角标", () => _chipShow, v => { _chipShow = v; _chip.Visibility = (v && !IsPeekingNow) ? Visibility.Visible : Visibility.Collapsed; },
                 "天气角标显示出来喵", "天气角标藏起来啦");
-            s.Items.Add(new Separator());
-            // —— 问答模式: 关闭 / 本地规则(离线) / 云端大模型(API) ——
-            var askModeMenu = new MenuItem { Header = "问答模式", FontWeight = FontWeights.SemiBold };
+            s.Items.Add(sw);
+
+            // —— 问答 ——
+            var qa = new MenuItem { Header = "问答", FontWeight = FontWeights.SemiBold };
+            var askModeMenu = new MenuItem { Header = "问答模式" };
             string[] amNames = { "关闭（隐藏问答区）", "本地规则（离线）", "云端大模型（API Key）" };
             var amItems = new List<MenuItem>();
             for (int ami = 0; ami < 3; ami++)
@@ -6294,26 +6509,28 @@ namespace DeskCat
                 amItems.Add(mi);
                 askModeMenu.Items.Add(mi);
             }
-            s.Items.Add(askModeMenu);
-            // AI 配置入口提升到设置菜单直接可见(不埋在三级子菜单里), 文字随接入状态变化
+            qa.Items.Add(askModeMenu);
             _aiConfigItem = new MenuItem { Header = AiReady ? "AI 配置（已接入 · 点此修改）" : "AI 配置（接入 API Key）" };
             Stay(_aiConfigItem, delegate { ShowAiConfigWindow(); });
-            s.Items.Add(_aiConfigItem);
-            s.Items.Add(new Separator());
+            qa.Items.Add(_aiConfigItem);
+            s.Items.Add(qa);
+
             // —— 系统 ——
+            var sys = new MenuItem { Header = "系统", FontWeight = FontWeights.SemiBold };
             _devVisibilityMenu = new MenuItem { Header = "菜单显示/隐藏" };
-            s.Items.Add(_devVisibilityMenu);
+            sys.Items.Add(_devVisibilityMenu);
             _autoItem = new MenuItem { Header = "开机自启", IsCheckable = true, IsChecked = IsAutoStart() };
             Stay(_autoItem, delegate { SetAutoStart(!IsAutoStart()); _autoItem.IsChecked = IsAutoStart(); });
-            s.Items.Add(_autoItem);
+            sys.Items.Add(_autoItem);
             var logItem = new MenuItem { Header = "打开运行日志" };
             logItem.Click += delegate { try { Process.Start("notepad.exe", LogPath); } catch { } };
-            s.Items.Add(logItem);
+            sys.Items.Add(logItem);
             var updItem = new MenuItem { Header = "检查更新" };
             Stay(updItem, delegate { CheckUpdate(false); });
-            s.Items.Add(updItem);
-            s.Items.Add(new Separator());
-            s.Items.Add(new MenuItem { Header = "黑色打字猫 v" + AppVer + " · 作者 XIAO-WU", IsEnabled = false });
+            sys.Items.Add(updItem);
+            sys.Items.Add(new Separator());
+            sys.Items.Add(new MenuItem { Header = "黑色打字猫 v" + AppVer + " · 作者 XIAO-WU", IsEnabled = false });
+            s.Items.Add(sys);
             return s;
         }
 
@@ -10984,12 +11201,47 @@ namespace DeskCat
                         Close();
                         return;
                     }
+                    if (_shotState == "quick")
+                    {
+                        // 验证问答窗快捷设置：输入「变大一些」应识别并弹出大小选项卡片
+                        bool handled = TryHandleQuickSetting("变大一些");
+                        Log("TEST quick handled=" + handled);
+                        if (_quickWin != null)
+                        {
+                            _quickWin.UpdateLayout();
+                            var cardQ = _quickWin.Content as FrameworkElement;
+                            if (cardQ != null)
+                            {
+                                cardQ.Measure(new Size(2000, 2000));
+                                cardQ.Arrange(new Rect(0, 0, cardQ.DesiredSize.Width, cardQ.DesiredSize.Height));
+                                cardQ.UpdateLayout();
+                                int qw = (int)Math.Ceiling(cardQ.DesiredSize.Width);
+                                int qh = (int)Math.Ceiling(cardQ.DesiredSize.Height);
+                                var rtbQ = new RenderTargetBitmap(qw, qh, 96, 96, PixelFormats.Pbgra32);
+                                rtbQ.Render(cardQ);
+                                var dvQ = new DrawingVisual();
+                                using (var dcQ = dvQ.RenderOpen())
+                                {
+                                    dcQ.DrawRectangle(new SolidColorBrush(Color.FromRgb(238, 239, 242)), null, new Rect(0, 0, qw, qh));
+                                    dcQ.DrawImage(rtbQ, new Rect(0, 0, qw, qh));
+                                }
+                                var rtbQ2 = new RenderTargetBitmap(qw, qh, 96, 96, PixelFormats.Pbgra32);
+                                rtbQ2.Render(dvQ);
+                                var encQ = new PngBitmapEncoder();
+                                encQ.Frames.Add(BitmapFrame.Create(rtbQ2));
+                                using (var fsQ = File.Create(_shotPath)) encQ.Save(fsQ);
+                            }
+                            _quickWin.Close();
+                        }
+                        Close();
+                        return;
+                    }
                     if (_shotState == "menu")
                     {
                         // 内联渲染菜单(垂直 Menu), 复用右键菜单的样式与全部菜单项, 便于离线出图
                         var menu = new Menu { Background = Brushes.Transparent };
                         var ugrid = new FrameworkElementFactory(typeof(System.Windows.Controls.Primitives.UniformGrid));
-                        ugrid.SetValue(System.Windows.Controls.Primitives.UniformGrid.RowsProperty, 3);
+                        ugrid.SetValue(System.Windows.Controls.Primitives.UniformGrid.RowsProperty, 2);
                         ugrid.SetValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, 3);
                         menu.ItemsPanel = new ItemsPanelTemplate(ugrid);
                         foreach (object key in _menu.Resources.Keys) menu.Resources[key] = _menu.Resources[key];
@@ -11015,7 +11267,7 @@ namespace DeskCat
                         ag.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                         var hint = new TextBlock
                         {
-                            Text = "问我任何问题，回车或点「问」…",
+                            Text = "问我问题，或输入「变大一些」快捷设置…",
                             Foreground = (Brush)_menu.Resources["MmMuted"],
                             FontSize = 12, FontFamily = new FontFamily("Microsoft YaHei"),
                             VerticalAlignment = VerticalAlignment.Center
