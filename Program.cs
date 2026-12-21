@@ -4245,7 +4245,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.6";
+        private const string AppVer = "1.3.7";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -5400,7 +5400,8 @@ namespace DeskCat
             exit.Click += delegate { Close(); };
             _menu.Items.Add(exit);
 
-            _menu.Opened += delegate { ApplyTopVisibility(); WireAskControls(); RetargetMenuPopups(); DiagRoles(); };
+            _menu.Opened += delegate { ApplyTopVisibility(); WireAskControls(); RetargetMenuPopups(); DiagRoles(); FocusAskBoxWhenReady(); };
+            _menu.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler(delegate { FocusAskBoxWhenReady(); }));
             _menu.Closed += delegate
             {
                 // 菜单关闭后把焦点还给之前的窗口, 避免打字焦点被猫抢走
@@ -5646,11 +5647,32 @@ namespace DeskCat
                     _askSend.Click += delegate { SubmitAsk(); };
                     _askSend.ToolTip = "输入问题后点此提问；不输入直接点，可修改 AI 配置";
                 }
-                if (_themeBtn != null) _themeBtn.Click += delegate { ToggleMenuTheme(); };
+                if (_themeBtn != null) _themeBtn.Click += delegate { ToggleMenuTheme(); FocusAskBoxWhenReady(); };
                 if (hint != null) hint.Visibility = _askBox.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
                 ApplyAskVisibility();
+                FocusAskBoxWhenReady();
             }
             catch (Exception ex) { Log("问答接线失败: " + ex.Message); }
+        }
+
+        // v1.3.7 菜单打开/点选后自动把键盘焦点放回问答框，省去每次先点一下输入框
+        private void FocusAskBoxWhenReady()
+        {
+            Action focusAct = delegate
+            {
+                try
+                {
+                    if (_menu == null || !_menu.IsOpen) return;
+                    if (_askBox == null || _askBar == null || _askBar.Visibility != Visibility.Visible) return;
+                    if (!_askBox.IsVisible || !_askBox.IsEnabled) return;
+                    _askBox.Focus();
+                    Keyboard.Focus(_askBox);
+                    _askBox.CaretIndex = _askBox.Text.Length;
+                }
+                catch { }
+            };
+            try { Dispatcher.BeginInvoke(DispatcherPriority.Input, focusAct); } catch { }
+            try { Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, focusAct); } catch { }
         }
 
         // 根据是否已配置 API 控制问答区显隐(未配置则隐藏)
@@ -5884,6 +5906,7 @@ namespace DeskCat
                 _askBox.Text = "";
                 try { ShowBubble(AnswerQuestion(q), 6.0); }
                 catch (Exception ex) { Log("本地问答异常: " + ex.Message); ShowBubble("这个问题我还没学会喵", 3.0); }
+                FocusAskBoxWhenReady();
                 return;
             }
             // 云端大模型(OpenAI 兼容)
@@ -5951,6 +5974,7 @@ namespace DeskCat
                 if (_askBox != null) _askBox.IsEnabled = true;
                 double dur = Math.Max(3, Math.Min(10, 1.5 + answer.Length / 8.0));
                 ShowBubble(answer, dur);
+                FocusAskBoxWhenReady();
             });
         }
 
