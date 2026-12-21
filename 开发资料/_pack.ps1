@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$root = 'D:\' + (-join ([char]0x9ED1, [char]0x8272, [char]0x6253, [char]0x5B57, [char]0x732B))
+$root = Split-Path -Parent $PSScriptRoot
 $exeName = (-join ([char]0x9ED1, [char]0x8272, [char]0x6253, [char]0x5B57, [char]0x732B)) + '.exe'
 $setupName = (-join ([char]0x9ED1, [char]0x8272, [char]0x6253, [char]0x5B57, [char]0x732B)) + '_' + (-join ([char]0x5B89, [char]0x88C5, [char]0x5668)) + '.exe'
 $zipName = (-join ([char]0x9ED1, [char]0x8272, [char]0x6253, [char]0x5B57, [char]0x732B)) + '_' + (-join ([char]0x7EFF, [char]0x8272, [char]0x7248)) + '.zip'

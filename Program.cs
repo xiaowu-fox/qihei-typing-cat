@@ -459,6 +459,10 @@ namespace DeskCat
         private string _v3QiyuFadeKey = "", _v3QiyuGazeShown = "";
         private double _v3QiyuFadeStart = -10, _v3QiyuFadeDur = 0.1, _v3QiyuFadeElapsed, _v3QiyuAnimTime;
         private double _v3QiyuCursorX, _v3QiyuCursorY, _v3QiyuGazeX, _v3QiyuGazeY;
+        private TextBlock[] _v3QiyuZzz;
+        private Canvas _v3QiyuSleepLayer;
+        private Canvas[] _v3QiyuDreamBubbles;
+        private double _v3QiyuSleepFxAlpha, _v3QiyuSleepFxTime;
         private string _v3BuiltSkin = "";
         private Image _v3Body, _v3BodyMouse, _v3BodyIdle, _v3TypeBase, _v3Keyboard, _v3Head, _v3HeadFade, _v3Tail, _v3ArmL, _v3ArmR, _v3TypeArmL, _v3TypeArmR, _v3ArmMouse, _v3ArmStable, _v3DeskMouse;
         private RotateTransform _v3BodyRot, _v3HeadRot, _v3TailRot, _v3ArmLRot, _v3ArmRRot, _v3TypeArmLRot, _v3TypeArmRRot, _v3ArmMouseRot;
@@ -1963,15 +1967,15 @@ namespace DeskCat
                 desc = "黑猫女仆 · 敲键盘 / 鼠标跟随 / 眨眼 / 耳朵轻抖 / 摆尾",
                 url = SkinPackReleaseBase + "pumu.zip",
                 size = 11634083,
-                sha256 = "cf12750b8e852859f6a05c3865eaa5c0df645484893bfc9d15602dd7e221acc1"
+                sha256 = "42f16e0a959d881717a336279cfccf5a37431fe6406f83ba033638d383eb452a"
             });
             list.Add(new SkinPackEntry
             {
-                id = "qiyu", name = "祁煜", version = "1.0.0",
-                desc = "Q 版祁煜 · 逐帧敲键盘 / 呼吸感 / 眼神跟随 / 眨眼 / 脸红 / 歪头",
+                id = "qiyu", name = "祁煜", version = "1.1.0",
+                desc = "Q 版祁煜 · 逐帧敲键盘 / 呼吸感 / 眼神跟随 / 眨眼 / 脸红 / 歪头 / 专属睡姿",
                 url = SkinPackReleaseBase + "qiyu.zip",
-                size = 18146947,
-                sha256 = "74dfe9c8990105de24281a8b9db4a8530b3b2cd3f60e28945442654655f45056"
+                size = 19794092,
+                sha256 = "6241dcf9b6c08385ac27ccdf2501d7b38701e18f85eddbfb6e8e05ad5cc2cb02"
             });
             return list;
         }
@@ -2549,6 +2553,11 @@ namespace DeskCat
             _v3QiyuFadeKey = _v3QiyuGazeShown = "";
             _v3QiyuAnimTime = 0;
             _v3QiyuFadeElapsed = 0;
+            _v3QiyuZzz = null;
+            _v3QiyuSleepLayer = null;
+            _v3QiyuDreamBubbles = null;
+            _v3QiyuSleepFxAlpha = 0;
+            _v3QiyuSleepFxTime = 0;
 
             ScaleTransform tailScale = null, bodyScale = null, headScale = null, armLScale = null, armRScale = null;
             RotateTransform unusedRot = null;
@@ -2662,7 +2671,8 @@ namespace DeskCat
                 GetMaidV3HeadSource("qiyu_frame_happy.png");
                 GetMaidV3HeadSource("qiyu_frame_tilt_l.png");
                 GetMaidV3HeadSource("qiyu_frame_tilt_r.png");
-                foreach (string f in new string[] { "idle", "type_l", "type_r", "mouse", "mouse2", "blink", "happy", "tilt_l", "tilt_r" })
+                GetMaidV3HeadSource("qiyu_frame_sleep.png");
+                foreach (string f in new string[] { "idle", "type_l", "type_r", "mouse", "mouse2", "blink", "happy", "tilt_l", "tilt_r", "sleep" })
                     GetMaidV3HeadSource("qiyu_breath_" + f + ".png");
                 foreach (string g in new string[] { "center", "l", "r", "u", "d" })
                     GetMaidV3HeadSource("qiyu_gaze_" + g + ".png");
@@ -2791,7 +2801,15 @@ namespace DeskCat
             _maidV3Rig.Children.Remove(_maidV3Fx);
             _maidV3Rig.Children.Add(_maidV3Fx);
             _maidV3Fx.Visibility = qiyu ? Visibility.Collapsed : Visibility.Visible;
+            if (qiyu)
+            {
+                // 祁煜的睡梦 Zzz / 梦泡单独成层，避免启用仆姆的键帽光效层。
+                _v3QiyuSleepLayer = new Canvas { IsHitTestVisible = false };
+                _maidV3Rig.Children.Add(_v3QiyuSleepLayer);
+                BuildQiyuSleepFx();
+            }
             if (_bubbleLayer != null) _bubbleLayer.Visibility = qiyu ? Visibility.Collapsed : Visibility.Visible;
+            if (_zzzLayer != null) _zzzLayer.Visibility = qiyu ? Visibility.Collapsed : Visibility.Visible;
             _v3BuiltSkin = qiyu ? "qiyu" : "maidv3";
         }
 
@@ -3154,11 +3172,15 @@ namespace DeskCat
             }
 
             string key;
-            if (happy || shy)
+            if (sleeping)
+            {
+                key = "qiyu_frame_sleep.png";
+            }
+            else if (happy || shy)
             {
                 key = "qiyu_frame_happy.png";
             }
-            else if (sleeping || blinking)
+            else if (blinking)
             {
                 key = "qiyu_frame_blink.png";
             }
@@ -3196,7 +3218,7 @@ namespace DeskCat
                         _v3QiyuFadeKey = key;
                         _v3QiyuFadeStart = _now;
                         _v3QiyuFadeElapsed = 0;
-                        _v3QiyuFadeDur = key.Contains("type_") ? 0.055 : key.Contains("mouse") ? 0.10 : key.Contains("blink") ? 0.05 : key.Contains("happy") ? 0.16 : key.Contains("tilt") ? 0.17 : 0.14;
+                        _v3QiyuFadeDur = key.Contains("type_") ? 0.055 : key.Contains("mouse") ? 0.10 : key.Contains("blink") ? 0.05 : key.Contains("happy") ? 0.16 : key.Contains("tilt") ? 0.17 : key.Contains("sleep") ? 0.44 : 0.14;
                         if (_v3QiyuBreath != null && breathBmp != null) _v3QiyuBreath.Source = breathBmp;
                     }
                     else
@@ -3228,12 +3250,17 @@ namespace DeskCat
             }
 
             // 呼吸感：专用上半身层缓慢抬起再落下，腿、手、键盘保持不动，不是整图晃动。
-            double breathAmt = 0.5 - 0.5 * Math.Cos((_v3QiyuAnimTime / 4.2) * Math.PI * 2.0);
+            // 睡眠时呼吸节奏放慢加深，像安稳地睡着。
+            bool sleepKey = key.Contains("sleep");
+            double breathPeriod = sleepKey ? 5.6 : 4.2;
+            double breathAmt = 0.5 - 0.5 * Math.Cos((_v3QiyuAnimTime / breathPeriod) * Math.PI * 2.0);
             if (_v3QiyuBreath != null)
                 _v3QiyuBreath.Opacity = _v3QiyuBreath.Source != null ? breathAmt * fadeA : 0;
 
+            UpdateQiyuSleepFx(sleeping, dt);
+
             // 眼神跟随鼠标：只在睁眼正头帧启用，随呼吸高度一起轻微上下移动。
-            bool eyesAllowed = !(key.Contains("blink") || key.Contains("happy") || key.Contains("tilt"));
+            bool eyesAllowed = !(key.Contains("blink") || key.Contains("happy") || key.Contains("tilt") || sleepKey);
             _v3QiyuGazeX += (_v3QiyuCursorX - _v3QiyuGazeX) * (1 - Math.Exp(-dt * 9.0));
             _v3QiyuGazeY += (_v3QiyuCursorY - _v3QiyuGazeY) * (1 - Math.Exp(-dt * 9.0));
             string gKey = "qiyu_gaze_center.png";
@@ -3263,6 +3290,203 @@ namespace DeskCat
                     _v3QiyuEyes.Opacity = fadeA;
                 }
                 if (_v3QiyuEyesMove != null) _v3QiyuEyesMove.Y = -2.2 * breathAmt * MaidV3CanvasScale;
+            }
+        }
+
+        private void BuildQiyuSleepFx()
+        {
+            if (_v3QiyuSleepLayer == null) return;
+            var zzz = new List<TextBlock>();
+            string[] chars = { "Z", "z", "z" };
+            double[] sizes = { 20.5, 16.0, 12.0 };
+            double[] widths = { 38.0, 28.0, 21.0 };
+            double[] heights = { 33.0, 25.0, 20.0 };
+            Color[] cols =
+            {
+                Color.FromRgb(136, 119, 236),
+                Color.FromRgb(82, 160, 240),
+                Color.FromRgb(168, 137, 244)
+            };
+            for (int i = 0; i < chars.Length; i++)
+            {
+                var tb = new TextBlock
+                {
+                    Text = chars[i],
+                    FontSize = sizes[i],
+                    Width = widths[i],
+                    Height = heights[i],
+                    TextAlignment = TextAlignment.Center,
+                    FontFamily = new FontFamily("Comic Sans MS, Segoe UI"),
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(cols[i]),
+                    Opacity = 0,
+                    IsHitTestVisible = false,
+                    RenderTransformOrigin = new Point(0.5, 0.5),
+                    Effect = new DropShadowEffect
+                    {
+                        Color = Colors.White,
+                        BlurRadius = 4.5,
+                        ShadowDepth = 0,
+                        Opacity = 0.95
+                    }
+                };
+                tb.RenderTransform = new TransformGroup
+                {
+                    Children = new TransformCollection
+                    {
+                        new RotateTransform(0),
+                        new ScaleTransform(1, 1)
+                    }
+                };
+                _v3QiyuSleepLayer.Children.Add(tb);
+                zzz.Add(tb);
+            }
+            _v3QiyuZzz = zzz.ToArray();
+
+            var bubbles = new List<Canvas>();
+            for (int i = 0; i < 2; i++)
+            {
+                var rg = new RadialGradientBrush
+                {
+                    Center = new Point(0.38, 0.34),
+                    GradientOrigin = new Point(0.32, 0.28),
+                    RadiusX = 0.64,
+                    RadiusY = 0.64
+                };
+                rg.GradientStops.Add(new GradientStop(Color.FromArgb(150, 255, 255, 255), 0.0));
+                rg.GradientStops.Add(new GradientStop(Color.FromArgb(72, 190, 228, 255), 0.55));
+                rg.GradientStops.Add(new GradientStop(Color.FromArgb(118, 145, 190, 250), 1.0));
+                var b = new Canvas
+                {
+                    Width = 100,
+                    Height = 100,
+                    Opacity = 0,
+                    IsHitTestVisible = false,
+                    RenderTransformOrigin = new Point(0.5, 0.5),
+                    RenderTransform = new ScaleTransform(0.12, 0.12),
+                    Effect = new DropShadowEffect
+                    {
+                        Color = Color.FromRgb(150, 200, 255),
+                        BlurRadius = 14,
+                        ShadowDepth = 0,
+                        Opacity = 0.55
+                    }
+                };
+                b.Children.Add(new Ellipse
+                {
+                    Width = 96,
+                    Height = 96,
+                    Margin = new Thickness(2, 2, 0, 0),
+                    Fill = rg,
+                    Stroke = new SolidColorBrush(Color.FromArgb(225, 255, 255, 255)),
+                    StrokeThickness = 3.2
+                });
+                b.Children.Add(new Ellipse
+                {
+                    Width = 22,
+                    Height = 13,
+                    Margin = new Thickness(20, 15, 0, 0),
+                    Fill = new SolidColorBrush(Color.FromArgb(175, 255, 255, 255)),
+                    RenderTransformOrigin = new Point(0.5, 0.5),
+                    RenderTransform = new RotateTransform(-28)
+                });
+                if (i == 0)
+                {
+                    // 大鱼海棠/海洋主题：梦里泡着一条小鱼，跟着祁煜一起做甜甜的梦。
+                    b.Children.Add(new System.Windows.Shapes.Path
+                    {
+                        Data = Geometry.Parse("M 26,54 C 34,37 56,36 69,52 C 57,68 35,69 26,54 Z M 69,52 L 88,37 C 84,47 84,57 88,67 Z"),
+                        Fill = new SolidColorBrush(Color.FromArgb(195, 126, 112, 232))
+                    });
+                    b.Children.Add(new Ellipse
+                    {
+                        Width = 5,
+                        Height = 5,
+                        Margin = new Thickness(39, 47, 0, 0),
+                        Fill = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255))
+                    });
+                }
+                _v3QiyuSleepLayer.Children.Add(b);
+                bubbles.Add(b);
+            }
+            _v3QiyuDreamBubbles = bubbles.ToArray();
+        }
+
+        private void UpdateQiyuSleepFx(bool sleeping, double dt)
+        {
+            if (_v3QiyuSleepLayer == null) return;
+            if (_v3QiyuZzz == null && _v3QiyuDreamBubbles == null) return;
+            bool shotSleep = _shotPath != null && sleeping;
+            if (shotSleep)
+            {
+                _v3QiyuSleepFxAlpha = 1.0;
+                _v3QiyuSleepFxTime = 2.45;
+            }
+            else
+            {
+                double target = sleeping ? 1.0 : 0.0;
+                _v3QiyuSleepFxAlpha += (target - _v3QiyuSleepFxAlpha) * (1.0 - Math.Exp(-dt * (sleeping ? 3.0 : 4.8)));
+                _v3QiyuSleepFxTime += dt * (sleeping ? 1.0 : 0.45);
+            }
+            double alpha = _v3QiyuSleepFxAlpha;
+            if (alpha < 0.015 && !sleeping)
+            {
+                if (_v3QiyuZzz != null)
+                    for (int i = 0; i < _v3QiyuZzz.Length; i++) _v3QiyuZzz[i].Opacity = 0;
+                if (_v3QiyuDreamBubbles != null)
+                    for (int i = 0; i < _v3QiyuDreamBubbles.Length; i++) _v3QiyuDreamBubbles[i].Opacity = 0;
+                return;
+            }
+
+            // 睡梦里的 Zzz：从头顶右侧缓缓飘起，错落淡入淡出。
+            double baseX = 820.0 * MaidV3CanvasScale;
+            double baseY = MaidV3OffsetY + 278.0 * MaidV3CanvasScale;
+            if (_v3QiyuZzz != null)
+            {
+                double zPeriod = 4.4, zStagger = 0.55;
+                for (int i = 0; i < _v3QiyuZzz.Length; i++)
+                {
+                    TextBlock tb = _v3QiyuZzz[i];
+                    double ph = ((_v3QiyuSleepFxTime - i * zStagger) % zPeriod + zPeriod) % zPeriod / zPeriod;
+                    double env = MaidV3Smooth(Math.Min(1.0, ph / 0.16)) * MaidV3Smooth(Math.Min(1.0, (1.0 - ph) / 0.30));
+                    double op = env * alpha * 0.96;
+                    tb.Opacity = op;
+                    if (op <= 0.01) continue;
+                    double x = baseX + 8.0 + 56.0 * ph + 5.0 * Math.Sin(ph * Math.PI * 2.4 + i * 1.1);
+                    double y = baseY - 6.0 - 54.0 * ph + 3.0 * Math.Sin(ph * Math.PI * 2.0 + i * 1.7);
+                    tb.Margin = new Thickness(x, y, 0, 0);
+                    double sc = 0.56 + 0.54 * ph;
+                    TransformGroup group = tb.RenderTransform as TransformGroup;
+                    if (group != null && group.Children.Count == 2)
+                    {
+                        RotateTransform rot = group.Children[0] as RotateTransform;
+                        ScaleTransform st = group.Children[1] as ScaleTransform;
+                        if (rot != null) rot.Angle = -9.0 + 14.0 * ph + 3.0 * Math.Sin(ph * Math.PI * 2.0 + i);
+                        if (st != null) { st.ScaleX = sc; st.ScaleY = sc; }
+                    }
+                }
+            }
+
+            // 两颗小小的海蓝色梦泡，慢慢上浮，和 Zzz 一起呼吸。
+            if (_v3QiyuDreamBubbles != null)
+            {
+                double bPeriod = 5.4, bStagger = 1.55;
+                for (int i = 0; i < _v3QiyuDreamBubbles.Length; i++)
+                {
+                    Canvas b = _v3QiyuDreamBubbles[i];
+                    double ph = ((_v3QiyuSleepFxTime - i * bStagger) % bPeriod + bPeriod) % bPeriod / bPeriod;
+                    double env = MaidV3Smooth(Math.Min(1.0, ph / 0.20)) * MaidV3Smooth(Math.Min(1.0, (1.0 - ph) / 0.30));
+                    double op = env * alpha * 0.88;
+                    b.Opacity = op;
+                    if (op <= 0.01) continue;
+                    double size = 12.5 + 8.5 * ph + (i == 0 ? 2.5 : 0.0);
+                    double x = baseX + 2.0 + i * 18.0 + 20.0 * ph + 4.0 * Math.Sin(ph * Math.PI * 2.0 + i * 1.3);
+                    double y = baseY + 18.0 - 48.0 * ph + 3.0 * Math.Sin(ph * Math.PI * 2.0 + i);
+                    double sc = size / 100.0;
+                    b.Margin = new Thickness(x - 50.0, y - 50.0, 0, 0);
+                    ScaleTransform bst = b.RenderTransform as ScaleTransform;
+                    if (bst != null) { bst.ScaleX = sc; bst.ScaleY = sc; }
+                }
             }
         }
 
@@ -3438,6 +3662,13 @@ namespace DeskCat
                     if (_bubbleLayer.Children.Count > 0) _bubbleLayer.Children.Clear();
                 }
                 _bubbles.Clear();
+                // 祁煜睡眠使用专属贴图与 _maidV3Fx 里的 Zzz/梦泡，隐藏旧的公版 Zzz 层避免叠字。
+                if (_zzzLayer != null)
+                {
+                    if (_zzzLayer.Children.Count > 0) _zzzLayer.Children.Clear();
+                    _zzzLayer.Visibility = Visibility.Collapsed;
+                }
+                _zzzs.Clear();
             }
 
             // 与原版柒嘿一致：完整 X/Y 偏移同时驱动握鼠手、共享鼠标、点击光圈和滚轮提示。
@@ -5106,7 +5337,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.8";
+        private const string AppVer = "1.3.9";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -11212,7 +11443,7 @@ namespace DeskCat
             double bobTarget = musicOn * MusicBobV(_now) * 2.2;
             _musicBob.Y += (bobTarget - _musicBob.Y) * (1 - Math.Exp(-dt * 6));
             // v4.1 肉垫可见度改由抬爪逻辑控制(见爪子段)
-            if (sleeping && _now > _nextZzzAt) { SpawnZzz(); _nextZzzAt = _now + 1.1; }
+            if (sleeping && !(_maidV3 && _v3Qiyu) && _now > _nextZzzAt) { SpawnZzz(); _nextZzzAt = _now + 1.1; }
             for (int i = _zzzs.Count - 1; i >= 0; i--)
             {
                 var z = _zzzs[i];

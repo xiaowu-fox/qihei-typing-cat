@@ -11,7 +11,7 @@ ASSETS = os.path.join(ROOT, "assets")
 OUT_DIR = os.path.join(ROOT, "release_skins")
 BASE_URL = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/download/skins-v1/"
 
-QIYU_FRAMES = ["idle", "type_l", "type_r", "mouse", "mouse2", "blink", "happy", "tilt_l", "tilt_r"]
+QIYU_FRAMES = ["idle", "type_l", "type_r", "mouse", "mouse2", "blink", "happy", "tilt_l", "tilt_r", "sleep"]
 PUMU = [
     "maidv3_arm_l.png",
     "maidv3_body.png",
@@ -54,8 +54,8 @@ PACKS = [
         "id": "qiyu",
         "skin_id": "qiyu",
         "name": "祁煜",
-        "version": "1.0.0",
-        "desc": "Q 版祁煜 · 逐帧敲键盘 / 呼吸感 / 眼神跟随 / 眨眼 / 脸红 / 歪头",
+        "version": "1.1.0",
+        "desc": "Q 版祁煜 · 逐帧敲键盘 / 呼吸感 / 眼神跟随 / 眨眼 / 脸红 / 歪头 / 专属睡姿",
         "zip": "qiyu.zip",
         "files": QIYU,
     },
