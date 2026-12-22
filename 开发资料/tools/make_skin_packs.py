@@ -36,17 +36,11 @@ for _expr in ("blink", "happy", "sleep"):
 QIYU = [
     "qiyu_frame_idle.png",
     "qiyu_frame_mouse.png",
-    "qiyu_frame_mouse2.png",
-    "qiyu_frame_happy.png",
-    "qiyu_frame_tilt_l_s.png",
-    "qiyu_frame_tilt_r_s.png",
     "qiyu_frame_sleep.png",
+    "qiyu_body_base.png",
+    "qiyu_head_base.png",
     "qiyu_breath_idle.png",
     "qiyu_breath_mouse.png",
-    "qiyu_breath_mouse2.png",
-    "qiyu_breath_happy.png",
-    "qiyu_breath_tilt_l_s.png",
-    "qiyu_breath_tilt_r_s.png",
     "qiyu_breath_sleep.png",
     "qiyu_blink_eyes.png",
     "qiyu_happy_head.png",
@@ -54,10 +48,15 @@ QIYU = [
     "qiyu_hand_l_up.png",
     "qiyu_hand_r_down.png",
     "qiyu_hand_r_up.png",
-    "qiyu_eyes_white.png",
-    "qiyu_eyes_iris.png",
-    "qiyu_eyes_clip.png",
+    "qiyu_eyes_c.png",
+    "qiyu_eyes_l.png",
+    "qiyu_eyes_r.png",
+    "qiyu_eyes_u.png",
+    "qiyu_eyes_d.png",
 ]
+for _i in range(13):
+    QIYU.append("qiyu_mouse_hand_%02d_n.png" % _i)
+    QIYU.append("qiyu_mouse_hand_%02d_p.png" % _i)
 
 PACKS = [
     {
@@ -73,8 +72,8 @@ PACKS = [
         "id": "qiyu",
         "skin_id": "qiyu",
         "name": "祁煜",
-        "version": "1.2.0",
-        "desc": "Q 版祁煜 · 局部手型敲键盘 / 呼吸感 / 平滑眼神跟随 / 眨眼 / 局部开心脸红 / 小歪头 / 专属睡姿",
+        "version": "1.3.0",
+        "desc": "Q 版祁煜 · 头身拆分连续歪头/点头与 6 种闲置动作 / 五向自然眼帧眼神 / 握鼠手平滑转动 / 局部键盘手 / 呼吸感与睡姿",
         "zip": "qiyu.zip",
         "files": QIYU,
     },
