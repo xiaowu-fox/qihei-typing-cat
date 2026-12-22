@@ -772,6 +772,11 @@ namespace DeskCat
         private string _aiModel = "";
         private bool _aiBusy;
         private MenuItem _aiConfigItem;   // 设置菜单里的 AI 配置入口(直接可见, 文字随接入状态变化)
+        private MenuItem _settingsMenuItem, _skinPackMenuItem;
+        private string _seenSkinPackSig = "";
+        private bool _skinUpdateDot;
+        private volatile bool _skinPackCheckRunning;
+        private DateTime _lastSkinPackCheckUtc = DateTime.MinValue;
         // 问答模式: 0 关闭(隐藏问答区) / 1 本地规则(离线) / 2 云端大模型(API Key)
         private int _askMode = 1;
         private bool AiReady { get { return _aiKey.Length > 0 && _aiBaseUrl.Length > 0 && _aiModel.Length > 0; } }
@@ -2122,6 +2127,116 @@ namespace DeskCat
             }
         }
 
+        private static string SkinPackSignature(List<SkinPackEntry> list)
+        {
+            var parts = new List<string>();
+            if (list != null)
+            {
+                foreach (SkinPackEntry e in list)
+                {
+                    if (e == null || string.IsNullOrEmpty(e.id)) continue;
+                    parts.Add(e.id + "@" + (e.version ?? ""));
+                }
+            }
+            parts.Sort(StringComparer.Ordinal);
+            return string.Join(",", parts.ToArray());
+        }
+
+        private static bool SkinPackHasNewerVersion(SkinPackEntry entry)
+        {
+            if (entry == null || !IsSkinPackInstalled(entry.id)) return false;
+            string local = ReadLocalSkinPackVersion(entry.id);
+            if (string.IsNullOrEmpty(local) || string.IsNullOrEmpty(entry.version)) return false;
+            return CompareSemVer(entry.version, local) > 0;
+        }
+
+        private static bool SkinPackListHasInstalledUpdate(List<SkinPackEntry> list)
+        {
+            if (list == null) return false;
+            foreach (SkinPackEntry e in list) if (SkinPackHasNewerVersion(e)) return true;
+            return false;
+        }
+
+        private void RefreshSkinPackDot()
+        {
+            string tag = _skinUpdateDot ? "dot" : null;
+            if (_settingsMenuItem != null)
+            {
+                _settingsMenuItem.Tag = tag;
+                if (_skinUpdateDot)
+                {
+                    var host = new Grid { Width = 26, Height = 26 };
+                    var gear = MakeIcon("gear");
+                    gear.HorizontalAlignment = HorizontalAlignment.Center;
+                    gear.VerticalAlignment = VerticalAlignment.Center;
+                    host.Children.Add(gear);
+                    host.Children.Add(new Ellipse
+                    {
+                        Width = 9, Height = 9,
+                        Fill = new SolidColorBrush(Color.FromRgb(255, 77, 79)),
+                        Stroke = new SolidColorBrush(Color.FromRgb(20, 22, 28)), StrokeThickness = 1.4,
+                        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(0, -2, -2, 0)
+                    });
+                    _settingsMenuItem.Icon = host;
+                }
+                else _settingsMenuItem.Icon = MakeIcon("gear");
+            }
+            if (_skinPackMenuItem != null)
+            {
+                _skinPackMenuItem.Tag = tag;
+                if (_skinUpdateDot)
+                {
+                    _skinPackMenuItem.Icon = new Ellipse
+                    {
+                        Width = 9, Height = 9,
+                        Fill = new SolidColorBrush(Color.FromRgb(255, 77, 79)),
+                        Stroke = new SolidColorBrush(Color.FromRgb(20, 22, 28)), StrokeThickness = 1.2,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                    };
+                }
+                else _skinPackMenuItem.Icon = null;
+            }
+        }
+
+        // 打开皮肤包管理器 / 拉取到最新清单后，记录"已看过"的皮肤包签名并清除新皮肤提示；
+        // 已安装但版本落后的皮肤包仍保留红点，直到点「更新」装上为止。
+        private void MarkSkinPacksSeen(List<SkinPackEntry> list)
+        {
+            if (list == null) return;
+            string sig = SkinPackSignature(list);
+            if (!string.Equals(sig, _seenSkinPackSig, StringComparison.Ordinal))
+            {
+                _seenSkinPackSig = sig;
+                SaveSettings();
+            }
+            _skinUpdateDot = SkinPackListHasInstalledUpdate(list);
+            RefreshSkinPackDot();
+        }
+
+        private void CheckSkinPackUpdates()
+        {
+            if (_shotPath != null) return;
+            if (_skinPackCheckRunning) return;
+            _skinPackCheckRunning = true;
+            _lastSkinPackCheckUtc = DateTime.UtcNow;
+            Task.Run(new Func<List<SkinPackEntry>>(FetchSkinPackManifest)).ContinueWith(delegate(Task<List<SkinPackEntry>> t)
+            {
+                _skinPackCheckRunning = false;
+                List<SkinPackEntry> list = (t.IsFaulted || t.Result == null) ? null : t.Result;
+                if (list == null) return;
+                string sig = SkinPackSignature(list);
+                bool hasNewPack = !string.Equals(sig, _seenSkinPackSig, StringComparison.Ordinal);
+                bool hasInstalledUpdate = SkinPackListHasInstalledUpdate(list);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _skinUpdateDot = hasNewPack || hasInstalledUpdate;
+                    RefreshSkinPackDot();
+                    Log("皮肤包检查完成: 新皮肤=" + hasNewPack + " 可更新=" + hasInstalledUpdate);
+                }));
+            });
+        }
+
         private void DownloadSkinPackSingle(string url, string zipPath, Action<long, long> progress)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
@@ -2339,6 +2454,7 @@ namespace DeskCat
                 {
                     if (!win.IsVisible) return;
                     topStatus.Text = "皮肤包列表已就绪 · 共 " + list.Count + " 个，可安装或卸载";
+                    MarkSkinPacksSeen(list);
                     BuildSkinPackRows(listPanel, topStatus, win, list);
                 }));
             });
@@ -2352,17 +2468,18 @@ namespace DeskCat
         private void LoadSkinPackPreview(SkinPackEntry entry, Image target)
         {
             if (entry == null || target == null) return;
+            string cachePath = System.IO.Path.Combine(SkinPreviewCacheDir, entry.id + ".png");
             string[] locals = new string[]
             {
+                cachePath,
                 System.IO.Path.Combine(SkinPackDir(entry.id), "preview.png"),
-                System.IO.Path.Combine(SkinPreviewCacheDir, entry.id + ".png"),
                 System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "preview_" + entry.id + ".png"),
                 System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "skins_preview", entry.id + ".png")
             };
             foreach (string f in locals)
             {
                 BitmapImage b = LoadBitmapFileCached(f);
-                if (b != null) { target.Source = b; return; }
+                if (b != null) { target.Source = b; break; }
             }
             if (string.IsNullOrEmpty(entry.preview)) return;
             SkinPackEntry ent = entry;
@@ -2389,10 +2506,21 @@ namespace DeskCat
                     catch { }
                 }
                 if (data == null) return;
+                byte[] oldCache = null;
+                try { if (File.Exists(cachePath)) oldCache = File.ReadAllBytes(cachePath); } catch { }
+                bool same = oldCache != null && oldCache.Length == data.Length;
+                if (same)
+                {
+                    for (int i = 0; i < data.Length; i++)
+                    {
+                        if (oldCache[i] != data[i]) { same = false; break; }
+                    }
+                }
+                if (same) return;
                 try
                 {
                     Directory.CreateDirectory(SkinPreviewCacheDir);
-                    File.WriteAllBytes(System.IO.Path.Combine(SkinPreviewCacheDir, ent.id + ".png"), data);
+                    File.WriteAllBytes(cachePath, data);
                 }
                 catch { }
                 Dispatcher.BeginInvoke(new Action(delegate
@@ -2421,6 +2549,8 @@ namespace DeskCat
                 string id = entry.id;
                 bool installed = IsSkinPackInstalled(id);
                 string localVer = installed ? ReadLocalSkinPackVersion(id) : "";
+                bool hasUpdate = installed && !string.IsNullOrEmpty(localVer) && !string.IsNullOrEmpty(entry.version)
+                    && CompareSemVer(entry.version, localVer) > 0;
                 var card = new Border
                 {
                     Background = new SolidColorBrush(Color.FromRgb(35, 38, 47)),
@@ -2458,14 +2588,16 @@ namespace DeskCat
                 thumbWrap.Child = thumbHost;
                 LoadSkinPackPreview(entry, thumbImg);
                 var sp = new StackPanel();
-                string verText = installed && localVer.Length > 0 ? "v" + localVer : (entry.version.Length > 0 ? "v" + entry.version : "");
-                sp.Children.Add(new TextBlock { Text = entry.name + (verText.Length > 0 ? "  " + verText : ""), Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold });
+                string verText = hasUpdate
+                    ? " v" + localVer + " → v" + entry.version
+                    : (installed && localVer.Length > 0 ? " v" + localVer : (entry.version.Length > 0 ? " v" + entry.version : ""));
+                sp.Children.Add(new TextBlock { Text = entry.name + verText, Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold });
                 sp.Children.Add(new TextBlock { Text = entry.desc, Foreground = new SolidColorBrush(Color.FromRgb(176, 182, 196)), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 8, 0) });
                 string sizeText = entry.size > 0 ? " · " + (entry.size / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB" : "";
                 var st = new TextBlock
                 {
-                    Text = (installed ? "已安装" : "未安装") + sizeText,
-                    Foreground = new SolidColorBrush(installed ? Color.FromRgb(126, 218, 150) : Color.FromRgb(150, 156, 170)),
+                    Text = (hasUpdate ? "发现新版本，可更新" : (installed ? "已安装" : "未安装")) + sizeText,
+                    Foreground = new SolidColorBrush(hasUpdate ? Color.FromRgb(255, 190, 96) : (installed ? Color.FromRgb(126, 218, 150) : Color.FromRgb(150, 156, 170))),
                     FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0)
                 };
                 sp.Children.Add(st);
@@ -2478,9 +2610,9 @@ namespace DeskCat
                 sp.Children.Add(pb);
                 var btn = new Button
                 {
-                    Content = installed ? "卸载" : "安装",
+                    Content = hasUpdate ? "更新" : (installed ? "卸载" : "安装"),
                     Width = 76, Height = 30, VerticalAlignment = VerticalAlignment.Center,
-                    Background = new SolidColorBrush(installed ? Color.FromRgb(84, 58, 62) : Color.FromRgb(52, 104, 190)),
+                    Background = new SolidColorBrush((installed && !hasUpdate) ? Color.FromRgb(84, 58, 62) : Color.FromRgb(52, 104, 190)),
                     Foreground = Brushes.White, BorderThickness = new Thickness(0), Cursor = Cursors.Hand
                 };
                 Grid.SetColumn(thumbWrap, 0);
@@ -2494,7 +2626,7 @@ namespace DeskCat
 
                 btn.Click += async delegate
                 {
-                    if (IsSkinPackInstalled(id))
+                    if (IsSkinPackInstalled(id) && !hasUpdate)
                     {
                         if (MessageBox.Show(win, "确定卸载皮肤包「" + entry.name + "」吗？\n卸载会删除本地素材，之后可重新下载。", "卸载皮肤包",
                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
@@ -2508,7 +2640,7 @@ namespace DeskCat
                             RefreshSkinMenuStates();
                             SyncMenuChecks();
                             ShowBubble("已卸载皮肤包「" + entry.name + "」", 2.2);
-                            if (win.IsVisible) BuildSkinPackRows(panel, topStatus, win, entries);
+                            if (win.IsVisible) { BuildSkinPackRows(panel, topStatus, win, entries); MarkSkinPacksSeen(entries); }
                         }
                         catch (Exception ex)
                         {
@@ -2517,8 +2649,8 @@ namespace DeskCat
                         return;
                     }
                     btn.IsEnabled = false;
-                    btn.Content = "安装中";
-                    st.Text = "准备下载…";
+                    btn.Content = hasUpdate ? "更新中" : "安装中";
+                    st.Text = hasUpdate ? "准备下载更新…" : "准备下载…";
                     st.Foreground = new SolidColorBrush(Color.FromRgb(140, 190, 255));
                     pb.Visibility = Visibility.Visible;
                     pb.Value = 0;
@@ -2544,19 +2676,25 @@ namespace DeskCat
                     try
                     {
                         await Task.Run(new Action(delegate { DownloadAndInstallSkinPack(entry, report, stage); }));
-                        Log("皮肤包安装完成: " + id);
-                        ShowBubble("皮肤包「" + entry.name + "」安装完成，可在 皮肤 菜单切换喵", 3);
+                        Log("皮肤包安装完成: " + id + (hasUpdate ? " (更新)" : ""));
+                        if (hasUpdate && _skin == id)
+                        {
+                            try { ApplySkin(id, false); } catch { }
+                        }
+                        ShowBubble(hasUpdate
+                            ? "皮肤包「" + entry.name + "」已更新到 v" + entry.version + " 喵"
+                            : "皮肤包「" + entry.name + "」安装完成，可在 皮肤 菜单切换喵", 3);
                         RefreshSkinMenuStates();
                         SyncMenuChecks();
-                        if (win.IsVisible) BuildSkinPackRows(panel, topStatus, win, entries);
+                        if (win.IsVisible) { BuildSkinPackRows(panel, topStatus, win, entries); MarkSkinPacksSeen(entries); }
                     }
                     catch (Exception ex)
                     {
                         Log("皮肤包安装失败: " + id + " " + ex.Message);
                         btn.IsEnabled = true;
-                        btn.Content = "重试";
+                        btn.Content = hasUpdate ? "重试更新" : "重试";
                         pb.Visibility = Visibility.Collapsed;
-                        st.Text = "安装失败：" + ex.Message;
+                        st.Text = (hasUpdate ? "更新失败：" : "安装失败：") + ex.Message;
                         st.Foreground = new SolidColorBrush(Color.FromRgb(255, 138, 138));
                     }
                 };
@@ -6067,8 +6205,8 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.13";
-        private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
+        private const string AppVer = "1.3.14";
+        private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases?per_page=30";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
         private UpdateInfo _pendingUpdate;
@@ -6127,8 +6265,24 @@ namespace DeskCat
                     using (var resp = (HttpWebResponse)req.GetResponse())
                     using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                         json = sr.ReadToEnd();
-                    var doc = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
-                    if (doc == null) throw new Exception("返回内容无法解析");
+                    var docList = new JavaScriptSerializer().Deserialize<object[]>(json);
+                    if (docList == null) throw new Exception("返回内容无法解析");
+                    // 只认主程序的语义化版本 Release（如 v1.3.14）；皮肤包 Release（skins-v1 等）不触发主程序更新弹窗。
+                    Dictionary<string, object> best = null;
+                    foreach (object item in docList)
+                    {
+                        var d = item as Dictionary<string, object>;
+                        if (d == null) continue;
+                        bool draft = d.ContainsKey("draft") && d["draft"] is bool && (bool)d["draft"];
+                        bool pre = d.ContainsKey("prerelease") && d["prerelease"] is bool && (bool)d["prerelease"];
+                        if (draft || pre) continue;
+                        string rawTag = (d.ContainsKey("tag_name") && d["tag_name"] != null ? d["tag_name"] : "").ToString().Trim();
+                        string norm = rawTag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? rawTag.Substring(1) : rawTag;
+                        if (!Regex.IsMatch(norm, @"^\d+(\.\d+){1,3}$")) continue;
+                        if (best == null || CompareSemVer(norm, (best.ContainsKey("tag_name") ? best["tag_name"] : "").ToString()) > 0) best = d;
+                    }
+                    if (best == null) throw new Exception("未找到程序版本发布");
+                    var doc = best;
                     info = new UpdateInfo
                     {
                         Tag = (doc.ContainsKey("tag_name") ? doc["tag_name"] : "").ToString(),
@@ -6176,7 +6330,7 @@ namespace DeskCat
                     }
                     if (CompareSemVer(info.Tag, AppVer) <= 0)
                     {
-                        if (!silent) ShowBubble("已是最新版本 v" + AppVer + " 喵~", 2.5);
+                        if (!silent) ShowBubble(_skinUpdateDot ? "主程序已是最新，皮肤包有新内容，去设置里看看喵~" : "已是最新版本 v" + AppVer + " 喵~", 2.5);
                         return;
                     }
                     if (info.Tag == _skipVer)
@@ -6900,9 +7054,13 @@ namespace DeskCat
                     Background=""{DynamicResource MmTile}"" BorderBrush=""{DynamicResource MmTileBorder}"" BorderThickness=""1"" Visibility=""Collapsed"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"">
               <Grid>
                 <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center"">
-                  <Border x:Name=""TileChip"" Width=""28"" Height=""28"" CornerRadius=""9"" Background=""{DynamicResource MmChip}"" HorizontalAlignment=""Center"">
-                    <ContentPresenter ContentSource=""Icon"" VerticalAlignment=""Center"" HorizontalAlignment=""Center""/>
-                  </Border>
+                  <Grid HorizontalAlignment=""Center"">
+                    <Border x:Name=""TileChip"" Width=""28"" Height=""28"" CornerRadius=""9"" Background=""{DynamicResource MmChip}"">
+                      <ContentPresenter ContentSource=""Icon"" VerticalAlignment=""Center"" HorizontalAlignment=""Center""/>
+                    </Border>
+                    <Ellipse x:Name=""TileDot"" Width=""9"" Height=""9"" Fill=""#FFFF4D4F"" Stroke=""#FF14161C"" StrokeThickness=""1.4""
+                             HorizontalAlignment=""Right"" VerticalAlignment=""Top"" Margin=""0,-3,-3,0"" Visibility=""Collapsed""/>
+                  </Grid>
                   <TextBlock Text=""{TemplateBinding Header}"" FontSize=""11.2"" HorizontalAlignment=""Center"" Margin=""0,7,0,0"" TextAlignment=""Center""/>
                 </StackPanel>
                 <Path x:Name=""TileCheck"" Data=""M 0,4 L 3.6,7.6 L 9,0"" Stroke=""{DynamicResource MmAccent}"" StrokeThickness=""2""
@@ -6933,6 +7091,8 @@ namespace DeskCat
                         StrokeStartLineCap=""Round"" StrokeEndLineCap=""Round"" Visibility=""Collapsed"" Margin=""0,0,4,0""/>
                   <Path x:Name=""Check"" Data=""M 0,4 L 3.6,7.6 L 9,0"" Stroke=""{DynamicResource MmAccent}"" StrokeThickness=""2""
                         StrokeStartLineCap=""Round"" StrokeEndLineCap=""Round"" Visibility=""Collapsed""/>
+                  <Ellipse x:Name=""RowDot"" Width=""8"" Height=""8"" Fill=""#FFFF4D4F"" HorizontalAlignment=""Right"" VerticalAlignment=""Center""
+                           Margin=""0,0,5,0"" Visibility=""Collapsed""/>
                 </Grid>
               </Grid>
             </Border>
@@ -7015,6 +7175,10 @@ namespace DeskCat
             <Trigger Property=""IsEnabled"" Value=""False"">
               <Setter Property=""Opacity"" Value=""0.38""/>
             </Trigger>
+            <DataTrigger Binding=""{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"" Value=""dot"">
+              <Setter TargetName=""TileDot"" Property=""Visibility"" Value=""Visible""/>
+              <Setter TargetName=""RowDot"" Property=""Visibility"" Value=""Visible""/>
+            </DataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -7254,7 +7418,7 @@ namespace DeskCat
             exit.Click += delegate { Close(); };
             _menu.Items.Add(exit);
 
-            _menu.Opened += delegate { ApplyTopVisibility(); WireAskControls(); RetargetMenuPopups(); DiagRoles(); FocusAskBoxWhenReady(); };
+            _menu.Opened += delegate { ApplyTopVisibility(); WireAskControls(); RetargetMenuPopups(); DiagRoles(); FocusAskBoxWhenReady(); RefreshSkinPackDot(); if ((DateTime.UtcNow - _lastSkinPackCheckUtc).TotalMinutes > 10) CheckSkinPackUpdates(); };
             _menu.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler(delegate { FocusAskBoxWhenReady(); }));
             _menu.Closed += delegate
             {
@@ -8339,7 +8503,9 @@ namespace DeskCat
         private MenuItem BuildSettingsMenu()
         {
             var s = new MenuItem { Header = "设置", Icon = MakeIcon("gear") };
+            _settingsMenuItem = s;
             var packItem = new MenuItem { Header = "皮肤包（安装 / 卸载）…", FontWeight = FontWeights.SemiBold };
+            _skinPackMenuItem = packItem;
             Stay(packItem, delegate { ShowSkinPackWindow(); });
             s.Items.Add(packItem);
             s.Items.Add(new Separator());
@@ -12970,6 +13136,7 @@ namespace DeskCat
                 if (Left + ActualWidth > wa.Right) { Left = Math.Max(SystemParameters.VirtualScreenLeft, wa.Right - ActualWidth); moved = true; }
                 if (moved) SaveSettings();
                 CheckUpdate(true);
+                CheckSkinPackUpdates();
                 return;
             }
             {
@@ -13422,6 +13589,7 @@ namespace DeskCat
                             case "scale": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out dv)) _scale = dv; break;
                             case "debug": _debugOn = v == "1"; break;
                             case "skipver": _skipVer = v; break;
+                            case "skinseen": _seenSkinPackSig = v; break;
                             case "chip": _chipShow = v != "0"; break;
                             case "wcity": _wCity = v; break;
                             case "wauto": _wAuto = v == "1"; break;
@@ -13469,6 +13637,7 @@ namespace DeskCat
                 }
             }
             catch { }
+            if (string.IsNullOrEmpty(_seenSkinPackSig)) _seenSkinPackSig = SkinPackSignature(BuiltinSkinPackEntries());
             var wa = SystemParameters.WorkArea;
             if (double.IsNaN(x) || double.IsNaN(y))
             {
@@ -13492,6 +13661,7 @@ namespace DeskCat
                 sb.Append(string.Format(CultureInfo.InvariantCulture, "x={0};y={1};scale={2}", saveL, saveT, _scale));
                 sb.Append(";debug=" + (_debugOn ? "1" : "0"));
                 sb.Append(";skipver=" + _skipVer);
+                sb.Append(";skinseen=" + _seenSkinPackSig);
                 sb.Append(";chip=" + (_chipShow ? "1" : "0"));
                 sb.Append(";wcity=" + _wCity);
                 sb.Append(";wauto=" + (_wAuto ? "1" : "0"));
