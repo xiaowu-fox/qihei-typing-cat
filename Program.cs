@@ -1832,8 +1832,8 @@ namespace DeskCat
         }
 
         // ---------- 职业皮肤 ----------
-        private static readonly string[] SkinIds = { "default", "kuro", "maidv3", "qiyu" };
-        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "仆姆", "祁煜" };
+        private static readonly string[] SkinIds = { "default", "kuro", "maidv3", "qiyu", "miku" };
+        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "仆姆", "祁煜", "初音未来" };
 
         // 圆框/方框眼镜(上班族/学生/程序员共用)
         private void AddGlasses(Brush frame, bool square)
@@ -1871,6 +1871,9 @@ namespace DeskCat
         {
             try
             {
+                // 初音未来复用祁煜那套分层动画骨架，素材文件统一用 miku_ 前缀。
+                if (_skin == "miku" && resourceName.StartsWith("qiyu_", StringComparison.Ordinal))
+                    resourceName = "miku_" + resourceName.Substring(5);
                 var asm = System.Reflection.Assembly.GetExecutingAssembly();
                 foreach (string name in asm.GetManifestResourceNames())
                 {
@@ -1931,6 +1934,7 @@ namespace DeskCat
             public string desc = "";
             public string version = "";
             public string url = "";
+            public string preview = "";
             public string sha256 = "";
             public long size;
         }
@@ -1947,7 +1951,7 @@ namespace DeskCat
 
         private static bool IsPackSkin(string id)
         {
-            return id == "maidv3" || id == "qiyu";
+            return id == "maidv3" || id == "qiyu" || id == "miku";
         }
 
         private static bool IsSkinPackInstalled(string id)
@@ -1955,7 +1959,7 @@ namespace DeskCat
             if (!IsPackSkin(id)) return true;
             try
             {
-                string marker = id == "qiyu" ? "qiyu_frame_idle.png" : "maidv3_desktop_base_notail.png";
+                string marker = id == "qiyu" ? "qiyu_frame_idle.png" : id == "miku" ? "miku_frame_idle.png" : "maidv3_desktop_base_notail.png";
                 if (File.Exists(System.IO.Path.Combine(SkinPackDir(id), marker))) return true;
                 // 开发目录/便携版 assets 兜底
                 return File.Exists(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", marker));
@@ -1984,6 +1988,7 @@ namespace DeskCat
                 id = "maidv3", name = "仆姆", version = "1.0.0",
                 desc = "黑猫女仆 · 敲键盘 / 鼠标跟随 / 眨眼 / 耳朵轻抖 / 摆尾",
                 url = SkinPackReleaseBase + "pumu.zip",
+                preview = SkinPackReleaseBase + "pumu_preview.png",
                 size = 11634083,
                 sha256 = "2fad3ac884b333d6588d7aa115ec4e6e664c3a32879e0e8432b7a4272e7e667d"
             });
@@ -1992,8 +1997,18 @@ namespace DeskCat
                 id = "qiyu", name = "祁煜", version = "1.3.0",
                 desc = "Q 版祁煜 · 头身拆分连续歪头/点头与 6 种闲置动作 / 五向自然眼帧眼神 / 握鼠手平滑转动 / 局部键盘手 / 呼吸感与睡姿",
                 url = SkinPackReleaseBase + "qiyu.zip",
+                preview = SkinPackReleaseBase + "qiyu_preview.png",
                 size = 14075231,
                 sha256 = "fd70ff540c4567f12ee88a2cc017f5dfb7f3955f18c03749354d911e22eba282"
+            });
+            list.Add(new SkinPackEntry
+            {
+                id = "miku", name = "初音未来", version = "1.0.0",
+                desc = "Q 版初音未来 · 青绿双马尾与耳机 / 敲键盘逐键跟手 / 握鼠手平滑转动 / 五向眼神追踪 / 歪头、点头、东张西望等 6 种闲置动作 / 呼吸感与打瞌睡",
+                url = SkinPackReleaseBase + "miku.zip",
+                preview = SkinPackReleaseBase + "miku_preview.png",
+                size = 15987477,
+                sha256 = "4444d08d6e224667c3f0c7f967ba9974c2b92fd97101e224e822e2a21f9cd477"
             });
             return list;
         }
@@ -2062,15 +2077,29 @@ namespace DeskCat
                     if (e.desc.Length == 0) e.desc = DictStr(d, "description");
                     e.version = DictStr(d, "version");
                     e.url = DictStr(d, "url");
+                    e.preview = DictStr(d, "preview");
+                    if (e.preview.Length == 0) e.preview = DictStr(d, "preview_url");
                     e.sha256 = DictStr(d, "sha256");
                     long sz;
                     long.TryParse(DictStr(d, "size"), out sz);
                     e.size = sz;
                     if (e.id.Length == 0 || !IsPackSkin(e.id) || e.url.Length == 0) continue;
                     if (e.name.Length == 0) e.name = e.id;
+                    if (e.preview.Length == 0)
+                    {
+                        foreach (SkinPackEntry bi in BuiltinSkinPackEntries())
+                            if (bi.id == e.id) { e.preview = bi.preview; break; }
+                    }
                     list.Add(e);
                 }
                 if (list.Count == 0) throw new Exception("清单为空");
+                // 远端清单偶尔更新滞后：补上本机已知但清单暂缺的皮肤包，保证新皮肤入口和预览可见。
+                foreach (SkinPackEntry bi in BuiltinSkinPackEntries())
+                {
+                    bool exists = false;
+                    foreach (SkinPackEntry x in list) if (x.id == bi.id) { exists = true; break; }
+                    if (!exists) list.Add(bi);
+                }
                 return list;
             }
             catch (Exception ex)
@@ -2085,8 +2114,8 @@ namespace DeskCat
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "QiheiTypingCat-SkinPack";
-            req.Timeout = 20000;
-            req.ReadWriteTimeout = 30000;
+            req.Timeout = 15000;
+            req.ReadWriteTimeout = 25000;
             req.AllowAutoRedirect = true;
             using (var resp = (HttpWebResponse)req.GetResponse())
             using (var rs = resp.GetResponseStream())
@@ -2094,7 +2123,7 @@ namespace DeskCat
             {
                 long total = resp.ContentLength;
                 long got = 0;
-                byte[] buf = new byte[64 * 1024];
+                byte[] buf = new byte[128 * 1024];
                 int n;
                 while ((n = rs.Read(buf, 0, buf.Length)) > 0)
                 {
@@ -2141,7 +2170,7 @@ namespace DeskCat
                 string zip = System.IO.Path.Combine(work, e.id + ".zip");
                 bool downloaded = false;
                 string lastErr = "";
-                foreach (string candidate in SkinPackCandidateUrls(e.url, true))
+                foreach (string candidate in SkinPackCandidateUrls(e.url, false))
                 {
                     bool isOfficial = candidate == e.url;
                     if (stage != null) stage(isOfficial ? "正在连接 GitHub 官方线路…" : "正在连接加速线路…");
@@ -2151,7 +2180,10 @@ namespace DeskCat
                         int conns = 0;
                         try
                         {
-                            conns = DownloadUpdateParallel(candidate, zip, e.size, progress, null);
+                            conns = DownloadUpdateParallel(candidate, zip, e.size, progress, delegate(int c)
+                            {
+                                if (stage != null) stage("正在加速下载（" + c + " 线程）… 0%");
+                            });
                         }
                         catch { conns = 0; }
                         if (conns <= 1)
@@ -2217,15 +2249,23 @@ namespace DeskCat
             }
         }
 
+        private void StyleSkinMenuItem(MenuItem item, string skinId, string baseName)
+        {
+            if (item == null) return;
+            bool available = !IsPackSkin(skinId) || IsSkinPackInstalled(skinId);
+            item.Header = baseName;
+            item.IsChecked = skinId == _skin;
+            // 未安装的皮肤包不在「皮肤」菜单里占位，安装完成后自动出现。
+            item.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private void RefreshSkinMenuStates()
         {
             for (int i = 0; i < _skinItems.Count && i < _skinVals.Count; i++)
             {
                 string id = _skinVals[i];
                 string header = i < SkinNames.Length ? SkinNames[i] : id;
-                if (IsPackSkin(id) && !IsSkinPackInstalled(id)) header += "（未安装）";
-                _skinItems[i].Header = header;
-                _skinItems[i].IsChecked = id == _skin;
+                StyleSkinMenuItem(_skinItems[i], id, header);
             }
         }
 
@@ -2239,8 +2279,8 @@ namespace DeskCat
             var win = new Window
             {
                 Title = "皮肤包管理",
-                Width = 560,
-                Height = 470,
+                Width = 620,
+                Height = 540,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen,
                 ResizeMode = ResizeMode.NoResize,
                 Background = new SolidColorBrush(Color.FromRgb(22, 24, 30)),
@@ -2292,6 +2332,74 @@ namespace DeskCat
             });
         }
 
+        private static string SkinPreviewCacheDir
+        {
+            get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DeskCat", "preview_cache"); }
+        }
+
+        private void LoadSkinPackPreview(SkinPackEntry entry, Image target)
+        {
+            if (entry == null || target == null) return;
+            string[] locals = new string[]
+            {
+                System.IO.Path.Combine(SkinPackDir(entry.id), "preview.png"),
+                System.IO.Path.Combine(SkinPreviewCacheDir, entry.id + ".png"),
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "preview_" + entry.id + ".png"),
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "skins_preview", entry.id + ".png")
+            };
+            foreach (string f in locals)
+            {
+                BitmapImage b = LoadBitmapFileCached(f);
+                if (b != null) { target.Source = b; return; }
+            }
+            if (string.IsNullOrEmpty(entry.preview)) return;
+            SkinPackEntry ent = entry;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                byte[] data = null;
+                foreach (string candidate in SkinPackCandidateUrls(ent.preview, false))
+                {
+                    try
+                    {
+                        var req = (HttpWebRequest)WebRequest.Create(candidate);
+                        req.UserAgent = "QiheiTypingCat-SkinPack";
+                        req.Timeout = 8000;
+                        req.ReadWriteTimeout = 8000;
+                        req.AllowAutoRedirect = true;
+                        using (var resp = (HttpWebResponse)req.GetResponse())
+                        using (var rs = resp.GetResponseStream())
+                        using (var ms = new MemoryStream())
+                        {
+                            rs.CopyTo(ms);
+                            if (ms.Length > 512) { data = ms.ToArray(); break; }
+                        }
+                    }
+                    catch { }
+                }
+                if (data == null) return;
+                try
+                {
+                    Directory.CreateDirectory(SkinPreviewCacheDir);
+                    File.WriteAllBytes(System.IO.Path.Combine(SkinPreviewCacheDir, ent.id + ".png"), data);
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    try
+                    {
+                        var bmp = new BitmapImage();
+                        bmp.BeginInit();
+                        bmp.CacheOption = BitmapCacheOption.OnLoad;
+                        bmp.StreamSource = new MemoryStream(data);
+                        bmp.EndInit();
+                        bmp.Freeze();
+                        target.Source = bmp;
+                    }
+                    catch { }
+                }));
+            });
+        }
+
         private void BuildSkinPackRows(StackPanel panel, TextBlock topStatus, Window win, List<SkinPackEntry> entries)
         {
             panel.Children.Clear();
@@ -2311,8 +2419,32 @@ namespace DeskCat
                     Margin = new Thickness(0, 0, 0, 10)
                 };
                 var grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(134) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                // 皮肤包封面预览：已安装/已缓存时秒开，未安装时异步拉取在线预览图。
+                var thumbWrap = new Border
+                {
+                    Width = 134, Height = 98,
+                    CornerRadius = new CornerRadius(7),
+                    Background = new LinearGradientBrush(Color.FromRgb(44, 74, 88), Color.FromRgb(42, 46, 70), 135),
+                    ClipToBounds = true,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var thumbHost = new Grid();
+                thumbHost.Children.Add(new TextBlock
+                {
+                    Text = entry.name.Length > 0 ? entry.name.Substring(0, 1) : "皮",
+                    Foreground = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)),
+                    FontSize = 32, FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                var thumbImg = new Image { Width = 134, Height = 98, Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+                thumbHost.Children.Add(thumbImg);
+                thumbWrap.Child = thumbHost;
+                LoadSkinPackPreview(entry, thumbImg);
                 var sp = new StackPanel();
                 string verText = installed && localVer.Length > 0 ? "v" + localVer : (entry.version.Length > 0 ? "v" + entry.version : "");
                 sp.Children.Add(new TextBlock { Text = entry.name + (verText.Length > 0 ? "  " + verText : ""), Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold });
@@ -2339,8 +2471,10 @@ namespace DeskCat
                     Background = new SolidColorBrush(installed ? Color.FromRgb(84, 58, 62) : Color.FromRgb(52, 104, 190)),
                     Foreground = Brushes.White, BorderThickness = new Thickness(0), Cursor = Cursors.Hand
                 };
-                Grid.SetColumn(sp, 0);
-                Grid.SetColumn(btn, 1);
+                Grid.SetColumn(thumbWrap, 0);
+                Grid.SetColumn(sp, 2);
+                Grid.SetColumn(btn, 3);
+                grid.Children.Add(thumbWrap);
                 grid.Children.Add(sp);
                 grid.Children.Add(btn);
                 card.Child = grid;
@@ -2555,7 +2689,7 @@ namespace DeskCat
             _v3WheelMove = null;
             _v3ClickL = _v3ClickR = _v3WheelEnergy = 0;
             _v3ShotFxSeeded = false;
-            bool qiyu = _skin == "qiyu";
+            bool qiyu = _skin == "qiyu" || _skin == "miku";
             _v3Qiyu = qiyu;
             // 切换 仆姆/祁煜 时重建分层，清空旧引用避免残留上一层素材。
             _v3Tail = _v3Body = _v3BodyMouse = _v3BodyIdle = _v3TypeBase = _v3Keyboard = _v3DeskMouse = null;
@@ -2726,7 +2860,9 @@ namespace DeskCat
                 // 祁煜头部连续动画：头部层、眼层、眨眼层、开心头层共用同一组绕颈部枢轴的旋转/平移。
                 _v3QiyuHeadRot = new RotateTransform(0);
                 _v3QiyuHeadMove = new TranslateTransform(0, 0);
-                Point qiyuHeadOrigin = new Point(600.0 / 1200.0, 548.0 / 1168.0);
+                Point qiyuHeadOrigin = _skin == "miku"
+                    ? new Point(590.0 / 1200.0, 490.0 / 1168.0)
+                    : new Point(600.0 / 1200.0, 548.0 / 1168.0);
                 var qiyuHeadPose = new TransformGroup();
                 qiyuHeadPose.Children.Add(_v3QiyuHeadRot);
                 qiyuHeadPose.Children.Add(_v3QiyuHeadMove);
@@ -2758,7 +2894,10 @@ namespace DeskCat
                 // 眼神追踪重做：使用五张自然方向眼帧（中心/左/右/上/下）的眼周羽化补丁，
                 // 方向切换时 0.11s 短交叉淡入；保留原画笔触与眼睑形变，不再平移贴片虹膜。
                 double exK = MaidV3CanvasScale;
-                double ex0 = 448 * exK, ey0 = 384 * exK, ew = 344 * exK, eh = 128 * exK;
+                double ex0 = (_skin == "miku" ? 430 : 448) * exK;
+                double ey0 = (_skin == "miku" ? 310 : 384) * exK;
+                double ew = (_skin == "miku" ? 280 : 344) * exK;
+                double eh = (_skin == "miku" ? 145 : 128) * exK;
                 var eyeHost = new Canvas
                 {
                     Width = 1200 * exK,
@@ -2824,7 +2963,9 @@ namespace DeskCat
                 }
                 _v3QiyuHappyAlpha = 0;
                 // 握鼠手部平滑动画层：稳定 mouse 整帧之上只覆盖手/鼠标局部，随光标速度平滑绕腕小幅旋转，点击时轻压。
-                _v3QiyuMouseHand = AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 175, 645, 370, 280);
+                _v3QiyuMouseHand = _skin == "miku"
+                    ? AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 210, 540, 340, 220)
+                    : AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 175, 645, 370, 280);
                 if (_v3QiyuMouseHand != null)
                 {
                     _v3QiyuMouseHand.IsHitTestVisible = false;
@@ -2949,7 +3090,7 @@ namespace DeskCat
             }
             if (_bubbleLayer != null) _bubbleLayer.Visibility = qiyu ? Visibility.Collapsed : Visibility.Visible;
             if (_zzzLayer != null) _zzzLayer.Visibility = qiyu ? Visibility.Collapsed : Visibility.Visible;
-            _v3BuiltSkin = qiyu ? "qiyu" : "maidv3";
+            _v3BuiltSkin = qiyu ? _skin : "maidv3";
         }
 
         private Ellipse AddMaidV3MouseFxShape(Point designCenter, double w, double h, Color fill, Color stroke)
@@ -3105,8 +3246,10 @@ namespace DeskCat
         {
             double designX = rootTarget.X / MaidV3CanvasScale;
             double designY = (rootTarget.Y - MaidV3OffsetY) / MaidV3CanvasScale;
-            double rx = _v3Qiyu ? (left ? 505.0 : 650.0) : (left ? MaidV3RestLX : MaidV3RestRX);
-            double ry = _v3Qiyu ? 915.0 : (left ? MaidV3RestLY : MaidV3RestRY);
+            double rx, ry;
+            if (_skin == "miku") { rx = left ? 420.0 : 594.0; ry = left ? 665.0 : 694.0; }
+            else if (_v3Qiyu) { rx = left ? 505.0 : 650.0; ry = 915.0; }
+            else { rx = left ? MaidV3RestLX : MaidV3RestRX; ry = left ? MaidV3RestLY : MaidV3RestRY; }
             double dx = Math.Max(-MaidV3FollowMaxX, Math.Min(MaidV3FollowMaxX, (designX - rx) * MaidV3FollowGainX));
             double dy = Math.Max(-MaidV3FollowUpY, Math.Min(MaidV3FollowDownY, (designY - ry) * MaidV3FollowGainY));
             if (left)
@@ -3607,7 +3750,13 @@ namespace DeskCat
             double[] sizes = { 20.5, 16.0, 12.0 };
             double[] widths = { 38.0, 28.0, 21.0 };
             double[] heights = { 33.0, 25.0, 20.0 };
-            Color[] cols =
+            bool mikuSkin = _skin == "miku";
+            Color[] cols = mikuSkin ? new Color[]
+            {
+                Color.FromRgb(48, 184, 178),
+                Color.FromRgb(255, 128, 164),
+                Color.FromRgb(82, 150, 235)
+            } : new Color[]
             {
                 Color.FromRgb(136, 119, 236),
                 Color.FromRgb(82, 160, 240),
@@ -3660,8 +3809,16 @@ namespace DeskCat
                     RadiusY = 0.64
                 };
                 rg.GradientStops.Add(new GradientStop(Color.FromArgb(150, 255, 255, 255), 0.0));
-                rg.GradientStops.Add(new GradientStop(Color.FromArgb(72, 190, 228, 255), 0.55));
-                rg.GradientStops.Add(new GradientStop(Color.FromArgb(118, 145, 190, 250), 1.0));
+                if (mikuSkin)
+                {
+                    rg.GradientStops.Add(new GradientStop(Color.FromArgb(78, 166, 244, 236), 0.55));
+                    rg.GradientStops.Add(new GradientStop(Color.FromArgb(122, 255, 154, 190), 1.0));
+                }
+                else
+                {
+                    rg.GradientStops.Add(new GradientStop(Color.FromArgb(72, 190, 228, 255), 0.55));
+                    rg.GradientStops.Add(new GradientStop(Color.FromArgb(118, 145, 190, 250), 1.0));
+                }
                 var b = new Canvas
                 {
                     Width = 100,
@@ -3672,7 +3829,7 @@ namespace DeskCat
                     RenderTransform = new ScaleTransform(0.12, 0.12),
                     Effect = new DropShadowEffect
                     {
-                        Color = Color.FromRgb(150, 200, 255),
+                        Color = mikuSkin ? Color.FromRgb(110, 226, 216) : Color.FromRgb(150, 200, 255),
                         BlurRadius = 14,
                         ShadowDepth = 0,
                         Opacity = 0.55
@@ -3698,19 +3855,38 @@ namespace DeskCat
                 });
                 if (i == 0)
                 {
-                    // 大鱼海棠/海洋主题：梦里泡着一条小鱼，跟着祁煜一起做甜甜的梦。
-                    b.Children.Add(new System.Windows.Shapes.Path
+                    if (mikuSkin)
                     {
-                        Data = Geometry.Parse("M 26,54 C 34,37 56,36 69,52 C 57,68 35,69 26,54 Z M 69,52 L 88,37 C 84,47 84,57 88,67 Z"),
-                        Fill = new SolidColorBrush(Color.FromArgb(195, 126, 112, 232))
-                    });
-                    b.Children.Add(new Ellipse
+                        // 初音未来的梦泡里漂着一个小小的音符。
+                        b.Children.Add(new TextBlock
+                        {
+                            Text = "♪",
+                            Width = 96,
+                            Height = 96,
+                            FontSize = 46,
+                            TextAlignment = TextAlignment.Center,
+                            FontFamily = new FontFamily("Segoe UI Symbol, Arial"),
+                            FontWeight = FontWeights.Bold,
+                            Foreground = new SolidColorBrush(Color.FromArgb(215, 34, 160, 158)),
+                            Margin = new Thickness(0, 20, 0, 0)
+                        });
+                    }
+                    else
                     {
-                        Width = 5,
-                        Height = 5,
-                        Margin = new Thickness(39, 47, 0, 0),
-                        Fill = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255))
-                    });
+                        // 大鱼海棠/海洋主题：梦里泡着一条小鱼，跟着祁煜一起做甜甜的梦。
+                        b.Children.Add(new System.Windows.Shapes.Path
+                        {
+                            Data = Geometry.Parse("M 26,54 C 34,37 56,36 69,52 C 57,68 35,69 26,54 Z M 69,52 L 88,37 C 84,47 84,57 88,67 Z"),
+                            Fill = new SolidColorBrush(Color.FromArgb(195, 126, 112, 232))
+                        });
+                        b.Children.Add(new Ellipse
+                        {
+                            Width = 5,
+                            Height = 5,
+                            Margin = new Thickness(39, 47, 0, 0),
+                            Fill = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255))
+                        });
+                    }
                 }
                 _v3QiyuSleepLayer.Children.Add(b);
                 bubbles.Add(b);
@@ -3745,8 +3921,8 @@ namespace DeskCat
             }
 
             // 睡梦里的 Zzz：从头顶右侧缓缓飘起，错落淡入淡出。
-            double baseX = 820.0 * MaidV3CanvasScale;
-            double baseY = MaidV3OffsetY + 278.0 * MaidV3CanvasScale;
+            double baseX = (_skin == "miku" ? 735.0 : 820.0) * MaidV3CanvasScale;
+            double baseY = MaidV3OffsetY + (_skin == "miku" ? 205.0 : 278.0) * MaidV3CanvasScale;
             if (_v3QiyuZzz != null)
             {
                 double zPeriod = 4.4, zStagger = 0.55;
@@ -4020,7 +4196,7 @@ namespace DeskCat
                     nextKind = (nextKind + step) % kindCount;
                 }
                 _v3IdlePoseKind = nextKind;
-                double mag = 3.0 + _rnd.NextDouble() * 1.1;
+                double mag = _skin == "miku" ? 2.4 + _rnd.NextDouble() * 0.75 : 3.0 + _rnd.NextDouble() * 1.1;
                 if (_v3Qiyu)
                 {
                     double side = _v3QiyuCursorX >= 0 ? 1.0 : -1.0;
@@ -4110,6 +4286,7 @@ namespace DeskCat
                 else if (_shotState == "nod") { poseTilt = 0.45; poseX = 0; poseY = 2.4; idleSmile = false; idleLookBiasX = 0; }
                 else if (_shotState == "smile") { poseTilt = -2.4; poseX = -0.6; poseY = 0; idleSmile = true; idleLookBiasX = 0; }
                 else if (_shotState == "peek") { poseTilt = 2.8; poseX = 4.0; poseY = -1.3; idleSmile = false; idleLookBiasX = 0.35; }
+                if (_skin == "miku") { poseTilt *= 0.78; poseX *= 0.78; poseY *= 0.78; idleLookBiasX *= 0.85; }
             }
 
             double headTilt = Math.Sin(_now * 0.53) * 0.58 + Math.Sin(_now * 1.13 + 1.4) * 0.30 + poseTilt;
@@ -4704,6 +4881,7 @@ namespace DeskCat
                     break;
                 case "maidv3":
                 case "qiyu":
+                case "miku":
                     if (_v3BuiltSkin != id) BuildMaidV3Scene();
                     _maidV3 = true;
                     if (_maidV3Rig != null) _maidV3Rig.Visibility = Visibility.Visible;
@@ -5716,7 +5894,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.11";
+        private const string AppVer = "1.3.12";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -5980,32 +6158,54 @@ namespace DeskCat
         }
 
         // v1.3.5: 多线程分片下载（GitHub Release 的 Azure 存储支持 Range）。
-        // 单线程下载在国内网络常被长时间限速；这里用多条连接并行拉取同一文件的不同区间，
-        // 统一写入预分配文件，失败自动回退旧的单线程 WebClient 下载。
+        // v1.3.12: 先手动跟随重定向拿到最终存储直链（避免 .NET 跨域重定向丢掉 Range 头），
+        // 再 8 条独立连接并行拉取同一文件的不同区间，统一写入预分配文件，失败自动回退单线程。
+        private static string ResolveDownloadFinalUrl(string url, string userAgent, out long totalSize)
+        {
+            totalSize = 0;
+            Uri cur = new Uri(url);
+            for (int hop = 0; hop < 8; hop++)
+            {
+                var req = (HttpWebRequest)WebRequest.Create(cur);
+                req.UserAgent = userAgent;
+                req.Method = "GET";
+                req.Timeout = 15000;
+                req.ReadWriteTimeout = 15000;
+                req.AllowAutoRedirect = false;
+                req.AddRange(0, 0);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    int code = (int)resp.StatusCode;
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)
+                    {
+                        string loc = resp.Headers["Location"];
+                        if (string.IsNullOrEmpty(loc)) throw new IOException("重定向缺少 Location");
+                        cur = new Uri(cur, loc);
+                        continue;
+                    }
+                    if (resp.StatusCode != HttpStatusCode.PartialContent && resp.StatusCode != HttpStatusCode.OK)
+                        throw new IOException("HTTP " + code);
+                    long parsed = 0;
+                    string cr = resp.Headers["Content-Range"];
+                    if (!string.IsNullOrEmpty(cr))
+                    {
+                        int slash = cr.LastIndexOf('/');
+                        if (slash >= 0) long.TryParse(cr.Substring(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed);
+                    }
+                    totalSize = parsed > 0 ? parsed : resp.ContentLength;
+                    return resp.ResponseUri != null ? resp.ResponseUri.AbsoluteUri : cur.AbsoluteUri;
+                }
+            }
+            throw new IOException("重定向次数过多");
+        }
+
         private static int DownloadUpdateParallel(string url, string zipPath, long expectedSize, Action<long, long> onProgress, Action<int> onConnections)
         {
             string finalUrl = url;
             long total = 0;
             try
             {
-                var probe = (HttpWebRequest)WebRequest.Create(url);
-                probe.UserAgent = "QiheiTypingCat-Updater";
-                probe.Timeout = 20000;
-                probe.ReadWriteTimeout = 20000;
-                probe.AllowAutoRedirect = true;
-                probe.AddRange(0, 0);
-                using (var resp = (HttpWebResponse)probe.GetResponse())
-                {
-                    if (resp.StatusCode != HttpStatusCode.PartialContent) return 0;
-                    string cr = resp.Headers["Content-Range"];
-                    if (!string.IsNullOrEmpty(cr))
-                    {
-                        int slash = cr.LastIndexOf('/');
-                        long parsed;
-                        if (slash >= 0 && long.TryParse(cr.Substring(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed)) total = parsed;
-                    }
-                    if (resp.ResponseUri != null) finalUrl = resp.ResponseUri.AbsoluteUri;
-                }
+                finalUrl = ResolveDownloadFinalUrl(url, "QiheiTypingCat-Updater", out total);
             }
             catch (Exception ex)
             {
@@ -6015,13 +6215,19 @@ namespace DeskCat
             if (total <= 0) total = expectedSize;
             if (total <= 0 || total < 2 * 1024 * 1024) return 0;
 
-            int parts = 6;
+            int parts = 8;
             long chunk = (total + parts - 1) / parts;
-            if (chunk < 1024 * 1024) { parts = Math.Max(1, (int)(total / (1024 * 1024))); chunk = (total + parts - 1) / parts; }
+            if (chunk < 512 * 1024) { parts = Math.Max(1, (int)(total / (512 * 1024))); chunk = (total + parts - 1) / parts; }
             if (parts <= 1) return 0;
 
             try
             {
+                try
+                {
+                    var sp = ServicePointManager.FindServicePoint(new Uri(finalUrl));
+                    if (sp.ConnectionLimit < parts + 4) sp.ConnectionLimit = parts + 4;
+                }
+                catch { }
                 if (onConnections != null) onConnections(parts);
                 using (var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) fs.SetLength(total);
                 long[] downloaded = new long[1];
@@ -6029,12 +6235,12 @@ namespace DeskCat
                 Exception firstErr = null;
                 object errLock = new object();
                 ManualResetEvent doneEvt = new ManualResetEvent(false);
+                var workers = new List<Thread>();
                 for (int i = 0; i < parts; i++)
                 {
-                    int partIndex = i;
-                    ThreadPool.QueueUserWorkItem(delegate(object state)
+                    int pi = i;
+                    var th = new Thread(delegate()
                     {
-                        int pi = (int)state;
                         long start = (long)pi * chunk;
                         long end = Math.Min(total - 1, start + chunk - 1);
                         long pos = start;
@@ -6046,7 +6252,7 @@ namespace DeskCat
                                 {
                                     var req = (HttpWebRequest)WebRequest.Create(finalUrl);
                                     req.UserAgent = "QiheiTypingCat-Updater";
-                                    req.Timeout = 30000;
+                                    req.Timeout = 20000;
                                     req.ReadWriteTimeout = 30000;
                                     req.AllowAutoRedirect = true;
                                     req.AddRange(pos, end);
@@ -6056,7 +6262,7 @@ namespace DeskCat
                                     {
                                         if (resp.StatusCode != HttpStatusCode.PartialContent) throw new IOException("服务器未返回分片内容");
                                         fs.Seek(pos, SeekOrigin.Begin);
-                                        byte[] buf = new byte[64 * 1024];
+                                        byte[] buf = new byte[128 * 1024];
                                         int want;
                                         while (pos <= end && (want = (int)Math.Min(buf.Length, end - pos + 1)) > 0)
                                         {
@@ -6072,7 +6278,7 @@ namespace DeskCat
                                 catch
                                 {
                                     if (attempt == 3) throw;
-                                    Thread.Sleep(400 * (attempt + 1));
+                                    Thread.Sleep(350 * (attempt + 1));
                                 }
                             }
                         }
@@ -6084,7 +6290,10 @@ namespace DeskCat
                         {
                             if (Interlocked.Decrement(ref remaining) == 0) doneEvt.Set();
                         }
-                    }, partIndex);
+                    });
+                    th.IsBackground = true;
+                    workers.Add(th);
+                    th.Start();
                 }
                 while (true)
                 {
@@ -6782,11 +6991,12 @@ namespace DeskCat
             var skinMenu = new MenuItem { Header = "皮肤", Icon = MakeIcon("skin") };
             for (int i = 0; i < SkinIds.Length; i++)
             {
-                var item = new MenuItem { Header = SkinNames[i] + (IsPackSkin(SkinIds[i]) && !IsSkinPackInstalled(SkinIds[i]) ? "（未安装）" : ""), IsCheckable = true };
                 string sid = SkinIds[i];
                 string sname = SkinNames[i];
+                var item = new MenuItem { Header = sname, IsCheckable = true };
                 Action act = delegate { if (ApplySkin(sid, true)) ShowBubble(SkinSwitchGreeting(sid), 2.0); };
                 Stay(item, act);
+                StyleSkinMenuItem(item, sid, sname);
                 skinMenu.Items.Add(item);
                 _skinItems.Add(item); _skinVals.Add(sid);
             }
@@ -7246,16 +7456,24 @@ namespace DeskCat
             if (sid == "default") return "回到柒嘿本体喵~";
             if (sid == "kuro") return "呆猫上线喵~";
             if (sid == "qiyu") return "祁煜上线，画笔和键盘都准备好了~";
+            if (sid == "miku") return "初音未来上线，双马尾和键盘都就位啦~";
             return "仆姆上线喵~";
         }
 
         private void ShowQuickSkinChoices()
         {
-            string[] labels = new string[SkinIds.Length];
-            for (int i = 0; i < SkinIds.Length; i++) labels[i] = SkinNames[i] + (SkinIds[i] == _skin ? "（当前）" : "");
-            ShowQuickChoices("选择皮肤", "点一个就换装：", labels, delegate(int i)
+            var ids = new List<string>();
+            var labels = new List<string>();
+            for (int i = 0; i < SkinIds.Length; i++)
             {
                 string sid = SkinIds[i];
+                if (IsPackSkin(sid) && !IsSkinPackInstalled(sid)) continue;
+                ids.Add(sid);
+                labels.Add(SkinNames[i] + (sid == _skin ? "（当前）" : ""));
+            }
+            ShowQuickChoices("选择皮肤", "点一个就换装：", labels.ToArray(), delegate(int i)
+            {
+                string sid = ids[i];
                 ApplySkin(sid, true);
                 ShowBubble(SkinSwitchGreeting(sid), 2.0);
             });
@@ -8377,9 +8595,7 @@ namespace DeskCat
             {
                 string sid = _skinVals[i];
                 string header = i < SkinNames.Length ? SkinNames[i] : sid;
-                if (IsPackSkin(sid) && !IsSkinPackInstalled(sid)) header += "（未安装）";
-                _skinItems[i].Header = header;
-                _skinItems[i].IsChecked = sid == _skin;
+                StyleSkinMenuItem(_skinItems[i], sid, header);
             }
             for (int i = 0; i < _sleepItems.Count; i++) _sleepItems[i].IsChecked = _sleepVals[i] == _sleepIdleSec;
             for (int i = 0; i < _chatItems.Count; i++) _chatItems[i].IsChecked = i == _chatLevel;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把 assets 里的扩展皮肤打成可在程序内安装的 zip 皮肤包，并生成 manifest.json。"""
+"""把 assets 里的扩展皮肤打成可在程序内安装的 zip 皮肤包，并生成 manifest.json（含预览图）。"""
 import hashlib
 import json
 import os
@@ -58,6 +58,31 @@ for _i in range(13):
     QIYU.append("qiyu_mouse_hand_%02d_n.png" % _i)
     QIYU.append("qiyu_mouse_hand_%02d_p.png" % _i)
 
+MIKU = [
+    "miku_frame_idle.png",
+    "miku_frame_mouse.png",
+    "miku_frame_sleep.png",
+    "miku_body_base.png",
+    "miku_head_base.png",
+    "miku_breath_idle.png",
+    "miku_breath_mouse.png",
+    "miku_breath_sleep.png",
+    "miku_blink_eyes.png",
+    "miku_happy_head.png",
+    "miku_hand_l_down.png",
+    "miku_hand_l_up.png",
+    "miku_hand_r_down.png",
+    "miku_hand_r_up.png",
+    "miku_eyes_c.png",
+    "miku_eyes_l.png",
+    "miku_eyes_r.png",
+    "miku_eyes_u.png",
+    "miku_eyes_d.png",
+]
+for _i in range(13):
+    MIKU.append("miku_mouse_hand_%02d_n.png" % _i)
+    MIKU.append("miku_mouse_hand_%02d_p.png" % _i)
+
 PACKS = [
     {
         "id": "pumu",
@@ -66,6 +91,7 @@ PACKS = [
         "version": "1.0.0",
         "desc": "黑猫女仆 · 敲键盘 / 鼠标跟随 / 眨眼 / 耳朵轻抖 / 摆尾",
         "zip": "pumu.zip",
+        "preview": "preview_pumu.png",
         "files": PUMU,
     },
     {
@@ -75,7 +101,18 @@ PACKS = [
         "version": "1.3.0",
         "desc": "Q 版祁煜 · 头身拆分连续歪头/点头与 6 种闲置动作 / 五向自然眼帧眼神 / 握鼠手平滑转动 / 局部键盘手 / 呼吸感与睡姿",
         "zip": "qiyu.zip",
+        "preview": "preview_qiyu.png",
         "files": QIYU,
+    },
+    {
+        "id": "miku",
+        "skin_id": "miku",
+        "name": "初音未来",
+        "version": "1.0.0",
+        "desc": "Q 版初音未来 · 青绿双马尾与耳机 / 敲键盘逐键跟手 / 握鼠手平滑转动 / 五向眼神追踪 / 歪头、点头、东张西望等 6 种闲置动作 / 呼吸感与打瞌睡",
+        "zip": "miku.zip",
+        "preview": "preview_miku.png",
+        "files": MIKU,
     },
 ]
 
@@ -93,6 +130,9 @@ def main():
     manifest = {"version": 1, "skins": []}
     for pack in PACKS:
         missing = [f for f in pack["files"] if not os.path.isfile(os.path.join(ASSETS, f))]
+        preview_path = os.path.join(ASSETS, pack["preview"])
+        if not os.path.isfile(preview_path):
+            missing.append(pack["preview"])
         if missing:
             raise SystemExit("missing assets for %s: %s" % (pack["id"], ", ".join(missing)))
         zip_path = os.path.join(OUT_DIR, pack["zip"])
@@ -101,11 +141,20 @@ def main():
             "name": pack["name"],
             "version": pack["version"],
             "desc": pack["desc"],
+            "preview": "preview.png",
         }
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-            zf.writestr("pack.json", json.dumps(meta, ensure_ascii=False, indent=2))
+            # 固定 zip 内时间戳，内容不变时重复打包 sha256 保持稳定
+            zi = zipfile.ZipInfo("pack.json", (2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(zi, json.dumps(meta, ensure_ascii=False, indent=2))
+            zf.write(preview_path, arcname="preview.png")
             for name in pack["files"]:
-                zf.write(os.path.join(ASSETS, name), arcname=name)
+                src_path = os.path.join(ASSETS, name)
+                zi = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                with open(src_path, "rb") as src, zf.open(zi, "w") as dst:
+                    dst.write(src.read())
         size = os.path.getsize(zip_path)
         manifest["skins"].append(
             {
@@ -115,6 +164,7 @@ def main():
                 "description": pack["desc"],
                 "size": size,
                 "url": BASE_URL + pack["zip"],
+                "preview": BASE_URL + pack["preview"],
                 "sha256": sha256_file(zip_path),
                 "files": len(pack["files"]),
             }
