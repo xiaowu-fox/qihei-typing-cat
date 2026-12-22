@@ -64,6 +64,9 @@ MIKU = [
     "miku_frame_sleep.png",
     "miku_body_base.png",
     "miku_head_base.png",
+    "miku_frame_idle_nohands.png",
+    "miku_tail_l.png",
+    "miku_tail_r.png",
     "miku_breath_idle.png",
     "miku_breath_mouse.png",
     "miku_breath_sleep.png",
@@ -82,6 +85,8 @@ MIKU = [
 for _i in range(13):
     MIKU.append("miku_mouse_hand_%02d_n.png" % _i)
     MIKU.append("miku_mouse_hand_%02d_p.png" % _i)
+for _i in range(18):
+    MIKU.append("miku_music_fx_%02d.png" % _i)
 
 PACKS = [
     {
@@ -109,7 +114,7 @@ PACKS = [
         "skin_id": "miku",
         "name": "初音未来",
         "version": "1.0.0",
-        "desc": "Q 版初音未来 · 青绿双马尾与耳机 / 敲键盘逐键跟手 / 握鼠手平滑转动 / 五向眼神追踪 / 歪头、点头、东张西望等 6 种闲置动作 / 呼吸感与打瞌睡",
+        "desc": "Q 版初音未来 · 青绿双马尾与耳机 / 敲键盘逐键跟手 / 握鼠手平滑转动 / 五向眼神追踪 / 歪头、点头、东张西望等 6 种闲置动作 / 呼吸感与打瞌睡 / 听音乐时戴耳机轻摆点拍",
         "zip": "miku.zip",
         "preview": "preview_miku.png",
         "files": MIKU,
@@ -164,7 +169,7 @@ def main():
                 "description": pack["desc"],
                 "size": size,
                 "url": BASE_URL + pack["zip"],
-                "preview": BASE_URL + pack["preview"],
+                "preview": BASE_URL + pack["id"] + "_preview.png",
                 "sha256": sha256_file(zip_path),
                 "files": len(pack["files"]),
             }

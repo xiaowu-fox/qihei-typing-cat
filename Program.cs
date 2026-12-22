@@ -462,6 +462,11 @@ namespace DeskCat
         private RotateTransform _v3QiyuHeadRot;
         private TranslateTransform _v3QiyuHeadMove;
         private double _v3QiyuHeadAngle, _v3QiyuHeadX, _v3QiyuHeadY;
+        // 初音未来双马尾二级摆动：头发不是硬邦邦跟着头转，而是像钟摆一样滞后、回弹。
+        private Image _v3QiyuTailL, _v3QiyuTailR;
+        private RotateTransform _v3QiyuTailLRot, _v3QiyuTailRRot;
+        private SkewTransform _v3QiyuTailLSkew, _v3QiyuTailRSkew;
+        private double _v3QiyuTailLA, _v3QiyuTailLV, _v3QiyuTailRA, _v3QiyuTailRV;
         // 自然方向眼帧补丁：A/B 两层在方向切换时做短交叉淡入，避免贴片滑动和双瞳重影。
         private Image _v3QiyuEyesA, _v3QiyuEyesB;
         private string _v3QiyuEyeFrom = "c", _v3QiyuEyeTo = "c", _v3QiyuEyePose = "c", _v3QiyuEyeShownFrom = "", _v3QiyuEyeShownTo = "";
@@ -481,6 +486,13 @@ namespace DeskCat
         private Canvas _v3QiyuSleepLayer;
         private Canvas[] _v3QiyuDreamBubbles;
         private double _v3QiyuSleepFxAlpha, _v3QiyuSleepFxTime;
+        // 初音未来：听音乐循环动作（耳机灯环/音符特效 + 闭眼开心表情 + 头部轻摆 + 手指点拍）。
+        private Image _v3QiyuMusicFx;
+        private ImageSource[] _v3MusicFxFrames;
+        private double _v3MusicBlend, _v3MusicClock;
+        private int _v3MusicFxFrameIndex = -1;
+        private const int MikuMusicFxFrameCount = 18;
+        private const double MikuMusicLoopSeconds = 1.2;
         private string _v3BuiltSkin = "";
         private Image _v3Body, _v3BodyMouse, _v3BodyIdle, _v3TypeBase, _v3Keyboard, _v3Head, _v3HeadFade, _v3Tail, _v3ArmL, _v3ArmR, _v3TypeArmL, _v3TypeArmR, _v3ArmMouse, _v3ArmStable, _v3DeskMouse;
         private RotateTransform _v3BodyRot, _v3HeadRot, _v3TailRot, _v3ArmLRot, _v3ArmRRot, _v3TypeArmLRot, _v3TypeArmRRot, _v3ArmMouseRot;
@@ -2004,11 +2016,11 @@ namespace DeskCat
             list.Add(new SkinPackEntry
             {
                 id = "miku", name = "初音未来", version = "1.0.0",
-                desc = "Q 版初音未来 · 青绿双马尾与耳机 / 敲键盘逐键跟手 / 握鼠手平滑转动 / 五向眼神追踪 / 歪头、点头、东张西望等 6 种闲置动作 / 呼吸感与打瞌睡",
+                desc = "Q 版初音未来 · 青绿双马尾与耳机 / 敲键盘逐键跟手 / 握鼠手平滑转动 / 五向眼神追踪 / 歪头、点头、东张西望等 6 种闲置动作 / 呼吸感与打瞌睡 / 听音乐时戴耳机轻摆点拍",
                 url = SkinPackReleaseBase + "miku.zip",
                 preview = SkinPackReleaseBase + "miku_preview.png",
-                size = 15987477,
-                sha256 = "4444d08d6e224667c3f0c7f967ba9974c2b92fd97101e224e822e2a21f9cd477"
+                size = 21630471,
+                sha256 = "03eed557d405775216fca1410ae95f238e9120cfbe4f95b047fb92e8bfc7fe36"
             });
             return list;
         }
@@ -2718,6 +2730,11 @@ namespace DeskCat
             _v3QiyuDreamBubbles = null;
             _v3QiyuSleepFxAlpha = 0;
             _v3QiyuSleepFxTime = 0;
+            _v3QiyuMusicFx = null;
+            _v3MusicFxFrames = null;
+            _v3MusicBlend = 0;
+            _v3MusicClock = 0;
+            _v3MusicFxFrameIndex = -1;
 
             ScaleTransform tailScale = null, bodyScale = null, headScale = null, armLScale = null, armRScale = null;
             RotateTransform unusedRot = null;
@@ -2825,6 +2842,11 @@ namespace DeskCat
                 GetMaidV3HeadSource("qiyu_frame_idle.png");
                 GetMaidV3HeadSource("qiyu_body_base.png");
                 GetMaidV3HeadSource("qiyu_head_base.png");
+                if (_skin == "miku")
+                {
+                    GetMaidV3HeadSource("qiyu_tail_l.png");
+                    GetMaidV3HeadSource("qiyu_tail_r.png");
+                }
                 GetMaidV3HeadSource("qiyu_frame_mouse.png");
                 GetMaidV3HeadSource("qiyu_happy_head.png");
                 GetMaidV3HeadSource("qiyu_frame_sleep.png");
@@ -2848,6 +2870,10 @@ namespace DeskCat
                 _v3QiyuMouseAngle = 0;
                 _v3QiyuMouseHandKey = "";
                 _v3QiyuHeadAngle = _v3QiyuHeadX = _v3QiyuHeadY = 0;
+                _v3QiyuTailL = _v3QiyuTailR = null;
+                _v3QiyuTailLRot = _v3QiyuTailRRot = null;
+                _v3QiyuTailLSkew = _v3QiyuTailRSkew = null;
+                _v3QiyuTailLA = _v3QiyuTailLV = _v3QiyuTailRA = _v3QiyuTailRV = 0;
                 _v3QiyuEyeFrom = _v3QiyuEyeTo = _v3QiyuEyePose = "c";
                 _v3QiyuEyeBlend = 1.0;
                 _v3QiyuEyeShownFrom = _v3QiyuEyeShownTo = "";
@@ -2866,6 +2892,37 @@ namespace DeskCat
                 var qiyuHeadPose = new TransformGroup();
                 qiyuHeadPose.Children.Add(_v3QiyuHeadRot);
                 qiyuHeadPose.Children.Add(_v3QiyuHeadMove);
+                if (_skin == "miku")
+                {
+                    // 双马尾摆动层放在头部层之前（身体之上、头之下），柔边贴片内是完整马尾，
+                    // WPF 只做整体旋转+剪切弯曲，不需要换帧，所以任何缩放下都连续顺滑。
+                    _v3QiyuTailL = AddMaidV3Rect("qiyu_tail_l.png", 0, 0, 1200, 1168);
+                    if (_v3QiyuTailL != null)
+                    {
+                        _v3QiyuTailLRot = new RotateTransform(0);
+                        _v3QiyuTailLSkew = new SkewTransform(0, 0);
+                        var tgL = new TransformGroup();
+                        tgL.Children.Add(_v3QiyuTailLRot);
+                        tgL.Children.Add(_v3QiyuTailLSkew);
+                        _v3QiyuTailL.RenderTransformOrigin = new Point(355.0 / 1200.0, 265.0 / 1168.0);
+                        _v3QiyuTailL.RenderTransform = tgL;
+                        _v3QiyuTailL.IsHitTestVisible = false;
+                        _v3QiyuTailL.Visibility = Visibility.Collapsed;
+                    }
+                    _v3QiyuTailR = AddMaidV3Rect("qiyu_tail_r.png", 0, 0, 1200, 1168);
+                    if (_v3QiyuTailR != null)
+                    {
+                        _v3QiyuTailRRot = new RotateTransform(0);
+                        _v3QiyuTailRSkew = new SkewTransform(0, 0);
+                        var tgR = new TransformGroup();
+                        tgR.Children.Add(_v3QiyuTailRRot);
+                        tgR.Children.Add(_v3QiyuTailRSkew);
+                        _v3QiyuTailR.RenderTransformOrigin = new Point(790.0 / 1200.0, 225.0 / 1168.0);
+                        _v3QiyuTailR.RenderTransform = tgR;
+                        _v3QiyuTailR.IsHitTestVisible = false;
+                        _v3QiyuTailR.Visibility = Visibility.Collapsed;
+                    }
+                }
                 _v3QiyuHead = AddMaidV3Rect("qiyu_head_base.png", 0, 0, 1200, 1168);
                 if (_v3QiyuHead != null)
                 {
@@ -2962,6 +3019,21 @@ namespace DeskCat
                     _v3QiyuHappyHead.RenderTransform = qiyuHeadPose;
                 }
                 _v3QiyuHappyAlpha = 0;
+                // 初音未来：听音乐时叠加耳机声波与漂浮音符（18 帧循环，覆盖头部上半区域）。
+                if (_skin == "miku")
+                {
+                    _v3QiyuMusicFx = AddMaidV3Rect("qiyu_music_fx_00.png", 250, 70, 750, 450);
+                    if (_v3QiyuMusicFx != null)
+                    {
+                        _v3QiyuMusicFx.Opacity = 0;
+                        _v3QiyuMusicFx.IsHitTestVisible = false;
+                        _v3QiyuMusicFx.Visibility = Visibility.Collapsed;
+                        _v3MusicFxFrameIndex = -1;
+                    }
+                    _v3MusicFxFrames = null;
+                    _v3MusicBlend = 0;
+                    _v3MusicClock = 0;
+                }
                 // 握鼠手部平滑动画层：稳定 mouse 整帧之上只覆盖手/鼠标局部，随光标速度平滑绕腕小幅旋转，点击时轻压。
                 _v3QiyuMouseHand = _skin == "miku"
                     ? AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 210, 540, 340, 220)
@@ -3526,11 +3598,23 @@ namespace DeskCat
             }
             if (_v3QiyuHead != null) _v3QiyuHead.Visibility = splitIdle ? Visibility.Visible : Visibility.Collapsed;
 
+            // 初音未来听音乐：仅在空闲拆分待机时进入（打字/握鼠/睡眠优先），柔和淡入淡出，音乐暂停后平滑回到日常动作。
+            bool mikuMusicOn = _skin == "miku" && _musicActive && splitIdle && !typing && !mouseActive && !sleeping;
+            double musicTarget = mikuMusicOn ? 1.0 : 0.0;
+            _v3MusicBlend += (musicTarget - _v3MusicBlend) * (1.0 - Math.Exp(-dt * (musicTarget > _v3MusicBlend ? 3.4 : 4.4)));
+            if (musicTarget <= 0.0 && _v3MusicBlend < 0.012) _v3MusicBlend = 0.0;
+            double musicAmt = _skin == "miku" ? _v3MusicBlend : 0.0;
+            if (musicAmt <= 0.001) _v3MusicClock = 0; else _v3MusicClock += dt;
+            double musicAng = _v3MusicClock * Math.PI * 2.0 / MikuMusicLoopSeconds;
+            double musicTilt = musicAmt * (2.15 * Math.Sin(musicAng) + 0.38 * Math.Sin(2.0 * musicAng + 0.55));
+            double musicBobY = musicAmt * (0.95 * (0.5 - 0.5 * Math.Cos(2.0 * musicAng)) + 0.28 * Math.Sin(musicAng + 0.9));
+            double musicSwayX = musicAmt * 0.55 * Math.Sin(musicAng + 0.35);
+
             // 头部动作连续平滑：只在拆分待机/打字态应用，整帧切换/睡眠时迅速回正。
-            double headTiltTarget = splitIdle ? poseTilt : 0.0;
-            double headXTarget = splitIdle ? poseX : 0.0;
-            double headYTarget = splitIdle ? poseY : 0.0;
-            double headRate = 1.0 - Math.Exp(-dt * (splitIdle ? 7.5 : 16.0));
+            double headTiltTarget = splitIdle ? poseTilt + musicTilt : 0.0;
+            double headXTarget = splitIdle ? poseX + musicSwayX : 0.0;
+            double headYTarget = splitIdle ? poseY + musicBobY : 0.0;
+            double headRate = 1.0 - Math.Exp(-dt * (splitIdle ? (musicAmt > 0.04 ? 13.0 : 7.5) : 16.0));
             _v3QiyuHeadAngle += (headTiltTarget - _v3QiyuHeadAngle) * headRate;
             _v3QiyuHeadX += (headXTarget - _v3QiyuHeadX) * headRate;
             _v3QiyuHeadY += (headYTarget - _v3QiyuHeadY) * headRate;
@@ -3539,6 +3623,83 @@ namespace DeskCat
             {
                 _v3QiyuHeadMove.X = _v3QiyuHeadX * MaidV3CanvasScale;
                 _v3QiyuHeadMove.Y = _v3QiyuHeadY * MaidV3CanvasScale;
+            }
+
+            // 听音乐循环特效：18 帧 @15fps = 1.2 秒整（两拍），首尾按正弦相位闭合，无缝循环不跳帧。
+            if (_v3QiyuMusicFx != null)
+            {
+                if (musicAmt > 0.004)
+                {
+                    if (_v3MusicFxFrames == null)
+                    {
+                        var frames = new ImageSource[MikuMusicFxFrameCount];
+                        bool allOk = true;
+                        for (int i = 0; i < MikuMusicFxFrameCount; i++)
+                        {
+                            BitmapImage fb = GetMaidV3HeadSource(string.Format("qiyu_music_fx_{0:00}.png", i));
+                            if (fb == null) { allOk = false; break; }
+                            frames[i] = fb;
+                        }
+                        _v3MusicFxFrames = allOk ? frames : new ImageSource[0];
+                    }
+                    if (_v3MusicFxFrames.Length > 0)
+                    {
+                        int fi = ((int)Math.Floor(_v3MusicClock * 15.0 + 0.0001)) % _v3MusicFxFrames.Length;
+                        if (fi < 0) fi = 0;
+                        if (fi != _v3MusicFxFrameIndex)
+                        {
+                            _v3QiyuMusicFx.Source = _v3MusicFxFrames[fi];
+                            _v3MusicFxFrameIndex = fi;
+                        }
+                        _v3QiyuMusicFx.Opacity = Math.Min(1.0, musicAmt * 1.08);
+                        _v3QiyuMusicFx.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        _v3QiyuMusicFx.Visibility = Visibility.Collapsed;
+                    }
+                }
+                else
+                {
+                    _v3QiyuMusicFx.Opacity = 0;
+                    _v3QiyuMusicFx.Visibility = Visibility.Collapsed;
+                    _v3MusicFxFrameIndex = -1;
+                }
+            }
+
+            // 初音未来：双马尾二级摆动。弹簧滞后跟随头部角度，歪头/摇头后发尾会慢半拍跟上并轻轻回弹；
+            // 静止时叠一层很小幅的呼吸微风摆动，避免长发像贴纸一样完全静止。
+            bool tailOn = splitIdle && _skin == "miku";
+            if (_v3QiyuTailL != null) _v3QiyuTailL.Visibility = tailOn ? Visibility.Visible : Visibility.Collapsed;
+            if (_v3QiyuTailR != null) _v3QiyuTailR.Visibility = tailOn ? Visibility.Visible : Visibility.Collapsed;
+            if (tailOn)
+            {
+                double kTail = 34.0, cTail = 4.0;
+                double targetL = _v3QiyuHeadAngle * 0.92;
+                double targetR = _v3QiyuHeadAngle * 0.92;
+                _v3QiyuTailLV += (kTail * (targetL - _v3QiyuTailLA) - cTail * _v3QiyuTailLV) * dt;
+                _v3QiyuTailLA += _v3QiyuTailLV * dt;
+                _v3QiyuTailRV += (kTail * (targetR - _v3QiyuTailRA) - cTail * _v3QiyuTailRV) * dt;
+                _v3QiyuTailRA += _v3QiyuTailRV * dt;
+                double breezeL = Math.Sin(_now * 1.22) * 0.62 + Math.Sin(_now * 2.05 + 0.6) * 0.22;
+                double breezeR = Math.Sin(_now * 1.12 + 1.30) * 0.54 + Math.Sin(_now * 1.90 + 2.0) * 0.18;
+                double lagL = _v3QiyuTailLA - _v3QiyuHeadAngle;
+                double lagR = _v3QiyuTailRA - _v3QiyuHeadAngle;
+                if (_v3QiyuTailLRot != null) _v3QiyuTailLRot.Angle = _v3QiyuTailLA * 1.20 + breezeL;
+                if (_v3QiyuTailRRot != null) _v3QiyuTailRRot.Angle = _v3QiyuTailRA * 1.16 + breezeR;
+                // 剪切让越靠下的发尾滞后越多，形成柔和的 S 形流动而不是整条硬转
+                if (_v3QiyuTailLSkew != null) _v3QiyuTailLSkew.AngleX = lagL * 0.80 + breezeL * 0.36;
+                if (_v3QiyuTailRSkew != null) _v3QiyuTailRSkew.AngleX = lagR * 0.78 + breezeR * 0.34;
+            }
+            else
+            {
+                _v3QiyuTailLA += (0.0 - _v3QiyuTailLA) * (1.0 - Math.Exp(-dt * 12.0));
+                _v3QiyuTailRA += (0.0 - _v3QiyuTailRA) * (1.0 - Math.Exp(-dt * 12.0));
+                _v3QiyuTailLV = _v3QiyuTailRV = 0;
+                if (_v3QiyuTailLRot != null) _v3QiyuTailLRot.Angle = _v3QiyuTailLA;
+                if (_v3QiyuTailRRot != null) _v3QiyuTailRRot.Angle = _v3QiyuTailRA;
+                if (_v3QiyuTailLSkew != null) _v3QiyuTailLSkew.AngleX = 0;
+                if (_v3QiyuTailRSkew != null) _v3QiyuTailRSkew.AngleX = 0;
             }
 
             // 握鼠手部平滑动画：稳定 mouse 底图之上只覆盖手/鼠标局部补丁，随光标移动速度平滑绕腕轻转，
@@ -3586,16 +3747,25 @@ namespace DeskCat
             // 这样打字时头发、脸、眼睛、衣服、键盘都来自同一张底图，不会出现整帧交替造成的全身抖动。
             if (_v3QiyuHandL != null || _v3QiyuHandR != null)
             {
-                bool typeHandsOn = typePose && key == "qiyu_frame_idle.png" && _v3QiyuFadeKey.Length == 0;
+                double musicLoopPos = (_v3MusicClock / MikuMusicLoopSeconds) % 1.0;
+                if (musicLoopPos < 0) musicLoopPos = 0;
+                bool musicTapOn = _skin == "miku" && _v3MusicBlend > 0.45 && !typing && !mouseActive;
+                bool musicTapL = musicTapOn && musicLoopPos < 0.15;
+                bool musicTapR = musicTapOn && musicLoopPos >= 0.5 && musicLoopPos < 0.65;
+                bool typeHandsOn = _skin == "miku"
+                    ? splitIdle
+                    : (typePose && key == "qiyu_frame_idle.png" && _v3QiyuFadeKey.Length == 0);
                 double handTarget = typeHandsOn ? 1.0 : 0.0;
                 _v3QiyuHandAlpha += (handTarget - _v3QiyuHandAlpha) * (1.0 - Math.Exp(-dt * (typeHandsOn ? 20.0 : 18.0)));
+                // 初音的待机底图已经去掉双手，进入拆分待机/打字态时手层必须立即就位，不能淡入时短暂“没手”。
+                if (_skin == "miku" && typeHandsOn) _v3QiyuHandAlpha = 1.0;
                 if (handTarget <= 0.0 && _v3QiyuHandAlpha < 0.02) _v3QiyuHandAlpha = 0.0;
                 bool showHands = _v3QiyuHandAlpha > 0.004;
                 if (_v3QiyuHandL != null)
                 {
                     if (showHands)
                     {
-                        string lk = _v3PulseL > 0.22 ? "qiyu_hand_l_down.png" : "qiyu_hand_l_up.png";
+                        string lk = (_v3PulseL > 0.22 || musicTapL) ? "qiyu_hand_l_down.png" : "qiyu_hand_l_up.png";
                         if (!String.Equals(lk, _v3QiyuHandLKey, StringComparison.Ordinal))
                         {
                             BitmapImage lb = GetMaidV3HeadSource(lk);
@@ -3617,7 +3787,7 @@ namespace DeskCat
                 {
                     if (showHands)
                     {
-                        string rk = _v3PulseR > 0.22 ? "qiyu_hand_r_down.png" : "qiyu_hand_r_up.png";
+                        string rk = (_v3PulseR > 0.22 || musicTapR) ? "qiyu_hand_r_down.png" : "qiyu_hand_r_up.png";
                         if (!String.Equals(rk, _v3QiyuHandRKey, StringComparison.Ordinal))
                         {
                             BitmapImage rb = GetMaidV3HeadSource(rk);
@@ -3648,7 +3818,8 @@ namespace DeskCat
             UpdateQiyuSleepFx(sleeping, dt);
 
             // 眨眼改为仅眼睛局部的闭眼层：底图、身体、头发和打字手都不换帧，不再整身闪一下。
-            bool happyLike = happy || shy || idleSmile;
+            bool musicFaceOn = _skin == "miku" && _v3MusicBlend > 0.28;
+            bool happyLike = happy || shy || idleSmile || musicFaceOn;
             bool blinkShow = blinking && !happyLike && key == "qiyu_frame_idle.png" && _v3QiyuFadeKey.Length == 0;
             if (_v3QiyuBlink != null)
             {
@@ -3672,6 +3843,7 @@ namespace DeskCat
 
             // 开心/害羞：仅头部表情层淡入淡出，身体保持当前手势（握鼠/键盘/打字手）；闲置“偷偷开心”也复用此层。
             double happyTarget = (happyLike && !sleeping && !sleepKey) ? 1.0 : 0.0;
+            if (_skin == "miku" && musicFaceOn && !sleeping && !sleepKey) happyTarget = 1.0;
             _v3QiyuHappyAlpha += (happyTarget - _v3QiyuHappyAlpha) * (1.0 - Math.Exp(-dt * (happyTarget > _v3QiyuHappyAlpha ? 12.0 : 9.0)));
             if (happyTarget <= 0.0 && _v3QiyuHappyAlpha < 0.01) _v3QiyuHappyAlpha = 0.0;
             if (_v3QiyuHappyHead != null)
@@ -4183,7 +4355,8 @@ namespace DeskCat
             // 闲置生命感：多数时间安静，偶尔做一次小幅头部动作（祁煜 6 种：左歪头/右歪头/轻点头/东张西望/朝光标探头/偷偷开心），
             // 全部由头部局部旋转 + 平移连续完成，不做整体晃动或整帧硬切。
             bool calmIdle = !typing && !mouseActive && !sleeping;
-            if (calmIdle && _now >= _v3NextIdlePose && (!_v3Qiyu || _now >= _v3QiyuShyUntil))
+            bool mikuMusicQuiet = _skin == "miku" && (_musicActive || _v3MusicBlend > 0.05);
+            if (calmIdle && _now >= _v3NextIdlePose && (!_v3Qiyu || _now >= _v3QiyuShyUntil) && !mikuMusicQuiet)
             {
                 _v3IdlePoseStart = _now;
                 _v3IdlePoseDuration = 2.2 + _rnd.NextDouble() * 1.2;
@@ -4327,7 +4500,7 @@ namespace DeskCat
                 bool shotHappy = _shotPath != null && _shotState == "pet";
                 bool shotTilt = _shotPath != null && _shotState == "tilt";
                 if (_v3QiyuNextShy <= 0) _v3QiyuNextShy = _now + 7.0;
-                if (calmIdle && !happy && !idleSmile && _now >= _v3QiyuNextShy)
+                if (calmIdle && !happy && !idleSmile && _now >= _v3QiyuNextShy && !mikuMusicQuiet)
                 {
                     _v3QiyuShyUntil = _now + 1.75;
                     _v3QiyuNextShy = _now + 10.0 + _rnd.NextDouble() * 8.0;
@@ -5894,7 +6067,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.12";
+        private const string AppVer = "1.3.13";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases/latest";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
