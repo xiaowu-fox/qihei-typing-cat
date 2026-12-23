@@ -74,7 +74,7 @@ namespace DeskCat
 {
     public static class Program
     {
-        internal static bool ShotMask, ShotMusic; // 离线出图: 强制眼罩/音乐
+        internal static bool ShotMask, ShotMusic, ShotLuoHuman; // 离线出图: 强制眼罩/音乐/罗小黑人形态
         internal static bool ShotNoDialog; // 离线验证: 配置窗不真正弹出, 只记录被调用
         [STAThread]
         public static void Main(string[] args)
@@ -111,6 +111,7 @@ namespace DeskCat
             {
                 if (args[i] == "--mask") ShotMask = true;
                 if (args[i] == "--music") ShotMusic = true;
+                if (args[i] == "--luoform") ShotLuoHuman = i + 1 < args.Length && args[i + 1] == "human";
                 if (args[i] == "--nodialog") ShotNoDialog = true;
             }
             try
@@ -442,6 +443,7 @@ namespace DeskCat
 
         // ---------- 职业皮肤 ----------
         private string _skin = "default";
+        private bool _luoHuman;   // 罗小黑双形态：false=猫形态，true=人形态（双击桌宠或右键菜单切换）
         private Canvas _skinBack, _skinBody, _skinHead, _skinProp;
         private Canvas _whiskerLayer;
         private Canvas _maidRig;
@@ -586,6 +588,7 @@ namespace DeskCat
         private Canvas _mainMouse;
         private readonly List<MenuItem> _skinItems = new List<MenuItem>();
         private readonly List<string> _skinVals = new List<string>();
+        private MenuItem _luoFormItem;
         private readonly string _shotSkin, _shotState;
 
         // ---------- 天气 ----------
@@ -840,6 +843,7 @@ namespace DeskCat
             if (!IsSkinPackInstalled(_skin)) _skin = "default";
             if (scaleShot > 0) _scale = scaleShot;
             if (shotSkin != null && shotSkin.Length > 0) _skin = shotSkin;
+            if (shotPath != null && Program.ShotLuoHuman) _luoHuman = true;
             BuildScene();
             ApplySkin(_skin, false);
             ApplyKeyboardSkin();
@@ -1849,8 +1853,8 @@ namespace DeskCat
         }
 
         // ---------- 职业皮肤 ----------
-        private static readonly string[] SkinIds = { "default", "kuro", "maidv3", "qiyu", "miku" };
-        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "仆姆", "祁煜", "初音未来" };
+        private static readonly string[] SkinIds = { "default", "kuro", "maidv3", "qiyu", "miku", "luo" };
+        private static readonly string[] SkinNames = { "柒嘿", "呆猫", "仆姆", "祁煜", "初音未来", "罗小黑" };
 
         // 圆框/方框眼镜(上班族/学生/程序员共用)
         private void AddGlasses(Brush frame, bool square)
@@ -1889,8 +1893,11 @@ namespace DeskCat
             try
             {
                 // 初音未来复用祁煜那套分层动画骨架，素材文件统一用 miku_ 前缀。
-                if (_skin == "miku" && resourceName.StartsWith("qiyu_", StringComparison.Ordinal))
-                    resourceName = "miku_" + resourceName.Substring(5);
+                if ((_skin == "miku" || _skin == "luo") && resourceName.StartsWith("qiyu_", StringComparison.Ordinal))
+                {
+                    if (_skin == "miku") resourceName = "miku_" + resourceName.Substring(5);
+                    else resourceName = (_luoHuman ? "luo_human_" : "luo_cat_") + resourceName.Substring(5);
+                }
                 var asm = System.Reflection.Assembly.GetExecutingAssembly();
                 foreach (string name in asm.GetManifestResourceNames())
                 {
@@ -1968,7 +1975,7 @@ namespace DeskCat
 
         private static bool IsPackSkin(string id)
         {
-            return id == "maidv3" || id == "qiyu" || id == "miku";
+            return id == "maidv3" || id == "qiyu" || id == "miku" || id == "luo";
         }
 
         private static bool IsSkinPackInstalled(string id)
@@ -1976,7 +1983,7 @@ namespace DeskCat
             if (!IsPackSkin(id)) return true;
             try
             {
-                string marker = id == "qiyu" ? "qiyu_frame_idle.png" : id == "miku" ? "miku_frame_idle.png" : "maidv3_desktop_base_notail.png";
+                string marker = id == "qiyu" ? "qiyu_frame_idle.png" : id == "miku" ? "miku_frame_idle.png" : id == "luo" ? "luo_cat_frame_idle.png" : "maidv3_desktop_base_notail.png";
                 if (File.Exists(System.IO.Path.Combine(SkinPackDir(id), marker))) return true;
                 // 开发目录/便携版 assets 兜底
                 return File.Exists(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", marker));
@@ -2026,6 +2033,15 @@ namespace DeskCat
                 preview = SkinPackReleaseBase + "miku_preview.png",
                 size = 21630471,
                 sha256 = "03eed557d405775216fca1410ae95f238e9120cfbe4f95b047fb92e8bfc7fe36"
+            });
+            list.Add(new SkinPackEntry
+            {
+                id = "luo", name = "罗小黑", version = "1.0.0",
+                desc = "罗小黑双形态 · 猫形态 / 人形态可双击或右键随时切换 · 敲键盘 / 鼠标跟随 / 眨眼脸红 / 眼神追踪 / 呼吸感与专属睡姿",
+                url = SkinPackReleaseBase + "luo.zip",
+                preview = SkinPackReleaseBase + "luo_preview.png",
+                size = 20440973,
+                sha256 = "e553a8617398a700d350860554e38e0289f884d04ff28036937cad9981f932e5"
             });
             return list;
         }
@@ -2839,8 +2855,9 @@ namespace DeskCat
             _v3WheelMove = null;
             _v3ClickL = _v3ClickR = _v3WheelEnergy = 0;
             _v3ShotFxSeeded = false;
-            bool qiyu = _skin == "qiyu" || _skin == "miku";
+            bool qiyu = _skin == "qiyu" || _skin == "miku" || _skin == "luo";
             _v3Qiyu = qiyu;
+            bool luo = _skin == "luo";
             // 切换 仆姆/祁煜 时重建分层，清空旧引用避免残留上一层素材。
             _v3Tail = _v3Body = _v3BodyMouse = _v3BodyIdle = _v3TypeBase = _v3Keyboard = _v3DeskMouse = null;
             _v3Head = _v3HeadFade = null;
@@ -3089,10 +3106,20 @@ namespace DeskCat
                 // 眼神追踪重做：使用五张自然方向眼帧（中心/左/右/上/下）的眼周羽化补丁，
                 // 方向切换时 0.11s 短交叉淡入；保留原画笔触与眼睑形变，不再平移贴片虹膜。
                 double exK = MaidV3CanvasScale;
-                double ex0 = (_skin == "miku" ? 430 : 448) * exK;
-                double ey0 = (_skin == "miku" ? 310 : 384) * exK;
-                double ew = (_skin == "miku" ? 280 : 344) * exK;
-                double eh = (_skin == "miku" ? 145 : 128) * exK;
+                double ex0, ey0, ew, eh;
+                if (luo)
+                {
+                    if (_luoHuman) { ex0 = 450; ey0 = 450; ew = 280; eh = 130; }
+                    else { ex0 = 318; ey0 = 398; ew = 448; eh = 242; }
+                }
+                else
+                {
+                    ex0 = (_skin == "miku" ? 430 : 448) * 1.0;
+                    ey0 = (_skin == "miku" ? 310 : 384) * 1.0;
+                    ew = (_skin == "miku" ? 280 : 344) * 1.0;
+                    eh = (_skin == "miku" ? 145 : 128) * 1.0;
+                }
+                ex0 *= exK; ey0 *= exK; ew *= exK; eh *= exK;
                 var eyeHost = new Canvas
                 {
                     Width = 1200 * exK,
@@ -3173,9 +3200,14 @@ namespace DeskCat
                     _v3MusicClock = 0;
                 }
                 // 握鼠手部平滑动画层：稳定 mouse 整帧之上只覆盖手/鼠标局部，随光标速度平滑绕腕小幅旋转，点击时轻压。
-                _v3QiyuMouseHand = _skin == "miku"
-                    ? AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 210, 540, 340, 220)
-                    : AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 175, 645, 370, 280);
+                if (luo)
+                    _v3QiyuMouseHand = _luoHuman
+                        ? AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 295, 745, 215, 165)
+                        : AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 160, 760, 300, 235);
+                else
+                    _v3QiyuMouseHand = _skin == "miku"
+                        ? AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 210, 540, 340, 220)
+                        : AddMaidV3Rect("qiyu_mouse_hand_06_n.png", 175, 645, 370, 280);
                 if (_v3QiyuMouseHand != null)
                 {
                     _v3QiyuMouseHand.IsHitTestVisible = false;
@@ -3749,9 +3781,10 @@ namespace DeskCat
             double musicSwayX = musicAmt * 0.55 * Math.Sin(musicAng + 0.35);
 
             // 头部动作连续平滑：只在拆分待机/打字态应用，整帧切换/睡眠时迅速回正。
-            double headTiltTarget = splitIdle ? poseTilt + musicTilt : 0.0;
-            double headXTarget = splitIdle ? poseX + musicSwayX : 0.0;
-            double headYTarget = splitIdle ? poseY + musicBobY : 0.0;
+            // 罗小黑用整帧底图保证双形态素材完全贴合，不做头部独立旋转（避免叠层错位），只保留呼吸、眨眼、眼神和手势。
+            double headTiltTarget = (splitIdle && _skin != "luo") ? poseTilt + musicTilt : 0.0;
+            double headXTarget = (splitIdle && _skin != "luo") ? poseX + musicSwayX : 0.0;
+            double headYTarget = (splitIdle && _skin != "luo") ? poseY + musicBobY : 0.0;
             double headRate = 1.0 - Math.Exp(-dt * (splitIdle ? (musicAmt > 0.04 ? 13.0 : 7.5) : 16.0));
             _v3QiyuHeadAngle += (headTiltTarget - _v3QiyuHeadAngle) * headRate;
             _v3QiyuHeadX += (headXTarget - _v3QiyuHeadX) * headRate;
@@ -5193,6 +5226,7 @@ namespace DeskCat
                 case "maidv3":
                 case "qiyu":
                 case "miku":
+                case "luo":
                     if (_v3BuiltSkin != id) BuildMaidV3Scene();
                     _maidV3 = true;
                     if (_maidV3Rig != null) _maidV3Rig.Visibility = Visibility.Visible;
@@ -6205,7 +6239,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.14";
+        private const string AppVer = "1.3.15";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases?per_page=30";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -7337,6 +7371,9 @@ namespace DeskCat
                 skinMenu.Items.Add(item);
                 _skinItems.Add(item); _skinVals.Add(sid);
             }
+            _luoFormItem = new MenuItem { Header = "切换形态（当前：猫形态）", Visibility = Visibility.Collapsed };
+            Stay(_luoFormItem, delegate { ToggleLuoForm(); });
+            skinMenu.Items.Add(_luoFormItem);
             _menu.Items.Add(skinMenu);
 
             // 交互: 睡觉/碎碎念/烦躁 三档可调
@@ -7794,6 +7831,7 @@ namespace DeskCat
             if (sid == "kuro") return "呆猫上线喵~";
             if (sid == "qiyu") return "祁煜上线，画笔和键盘都准备好了~";
             if (sid == "miku") return "初音未来上线，双马尾和键盘都就位啦~";
+            if (sid == "luo") return "罗小黑上线，双击我可以随时切换猫形态和人形态喵~";
             return "仆姆上线喵~";
         }
 
@@ -8935,6 +8973,11 @@ namespace DeskCat
                 string sid = _skinVals[i];
                 string header = i < SkinNames.Length ? SkinNames[i] : sid;
                 StyleSkinMenuItem(_skinItems[i], sid, header);
+            }
+            if (_luoFormItem != null)
+            {
+                _luoFormItem.Visibility = _skin == "luo" ? Visibility.Visible : Visibility.Collapsed;
+                _luoFormItem.Header = "切换形态（当前：" + (_luoHuman ? "人形态" : "猫形态") + "）";
             }
             for (int i = 0; i < _sleepItems.Count; i++) _sleepItems[i].IsChecked = _sleepVals[i] == _sleepIdleSec;
             for (int i = 0; i < _chatItems.Count; i++) _chatItems[i].IsChecked = i == _chatLevel;
@@ -10118,6 +10161,19 @@ namespace DeskCat
             }
         }
 
+        private void ToggleLuoForm()
+        {
+            if (_skin != "luo") return;
+            _luoHuman = !_luoHuman;
+            SaveSettings();
+            _v3BuiltSkin = "";
+            _v3HeadSources.Clear();
+            ApplySkin("luo", false);
+            SyncMenuChecks();
+            ShowBubble(_luoHuman ? "罗小黑 · 人形态！" : "罗小黑 · 猫形态！", 1.8);
+            Log("罗小黑切换形态 -> " + (_luoHuman ? "human" : "cat"));
+        }
+
         private void FinishGrab(int clickCount)
         {
             if (_grabMode == 0) return;
@@ -10152,6 +10208,11 @@ namespace DeskCat
             }
             if (clickCount == 2 && !_dragged)
             {
+                if (_skin == "luo")
+                {
+                    ToggleLuoForm();
+                    return;
+                }
                 if (InForehead(_lastDownPos))
                 {
                     AutoPet();
@@ -13598,6 +13659,7 @@ namespace DeskCat
                             case "wlon": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out dv)) _wLon = dv; break;
                             case "pets": int pv; if (int.TryParse(v, out pv)) _petCount = pv; break;
                             case "skin": if (v.Length > 0) _skin = v; break;
+                            case "luoform": _luoHuman = v == "human" || v == "1"; break;
                             case "sleep": int slv; if (int.TryParse(v, out slv)) _sleepIdleSec = Math.Max(0, slv); break;
                             case "chat": int clv; if (int.TryParse(v, out clv)) _chatLevel = Math.Max(0, Math.Min(3, clv)); break;
                             case "irritsec": int irv; if (int.TryParse(v, out irv)) _irritSec = Math.Max(0, irv); break;
@@ -13670,6 +13732,7 @@ namespace DeskCat
                 sb.Append(";wlon=" + (double.IsNaN(_wLon) ? "" : _wLon.ToString("0.####", CultureInfo.InvariantCulture)));
                 sb.Append(";pets=" + _petCount);
                 sb.Append(";skin=" + _skin);
+                sb.Append(";luoform=" + (_luoHuman ? "human" : "cat"));
                 sb.Append(";sleep=" + _sleepIdleSec);
                 sb.Append(";chat=" + _chatLevel);
                 sb.Append(";irritsec=" + _irritSec);
