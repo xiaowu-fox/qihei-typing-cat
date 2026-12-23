@@ -88,6 +88,32 @@ for _i in range(13):
 for _i in range(18):
     MIKU.append("miku_music_fx_%02d.png" % _i)
 
+LUO = []
+for _prefix in ("luo_cat_", "luo_human_"):
+    for _name in (
+        "frame_idle.png", "frame_mouse.png", "frame_sleep.png",
+        "body_base.png", "head_base.png",
+        "breath_idle.png", "breath_mouse.png", "breath_sleep.png",
+        "blink_eyes.png", "happy_head.png",
+        "hand_l_down.png", "hand_l_up.png", "hand_r_down.png", "hand_r_up.png",
+        "eyes_c.png", "eyes_l.png", "eyes_r.png", "eyes_u.png", "eyes_d.png",
+    ):
+        LUO.append(_prefix + _name)
+    for _i in range(13):
+        LUO.append(_prefix + "mouse_hand_%02d_n.png" % _i)
+        LUO.append(_prefix + "mouse_hand_%02d_p.png" % _i)
+for _prefix, _extras in (
+    ("luo_cat_", ("scratch", "stand", "toy")),
+    ("luo_human_", ("scratch", "stand", "yawn")),
+):
+    for _k in _extras:
+        LUO.append(_prefix + "frame_" + _k + ".png")
+        LUO.append(_prefix + "breath_" + _k + ".png")
+# 罗小黑逐帧动画：人/猫 × 真静息/打字/握鼠标/睡眠 四套循环 + 跳跃/挥手/伸懒腰/挠头/洗脸动作
+for _fn in sorted(os.listdir(ASSETS)):
+    if _fn.startswith("luo_") and "_anim_" in _fn and _fn.endswith(".png"):
+        LUO.append(_fn)
+
 PACKS = [
     {
         "id": "pumu",
@@ -118,6 +144,16 @@ PACKS = [
         "zip": "miku.zip",
         "preview": "preview_miku.png",
         "files": MIKU,
+    },
+    {
+        "id": "luo",
+        "skin_id": "luo",
+        "name": "罗小黑",
+        "version": "1.2.0",
+        "desc": "罗小黑双形态 · 猫形态/人形态可切换 · 真静息东张西望摸拍坐垫 / 敲键盘 / 握鼠标不穿模 / 蜷缩与趴键盘睡眠 · 全程 24fps 逐帧循环，循环首尾与动作切换无缝过渡",
+        "zip": "luo.zip",
+        "preview": "preview_luo.png",
+        "files": LUO,
     },
 ]
 

@@ -74,7 +74,8 @@ namespace DeskCat
 {
     public static class Program
     {
-        internal static bool ShotMask, ShotMusic, ShotLuoHuman; // 离线出图: 强制眼罩/音乐/罗小黑人形态
+        internal static bool ShotMask, ShotMusic, ShotLuoHuman;
+        internal static double ShotHopT = -1; // 离线出图: 强制眼罩/音乐/罗小黑人形态
         internal static bool ShotNoDialog; // 离线验证: 配置窗不真正弹出, 只记录被调用
         [STAThread]
         public static void Main(string[] args)
@@ -113,6 +114,7 @@ namespace DeskCat
                 if (args[i] == "--music") ShotMusic = true;
                 if (args[i] == "--luoform") ShotLuoHuman = i + 1 < args.Length && args[i + 1] == "human";
                 if (args[i] == "--nodialog") ShotNoDialog = true;
+                if (args[i] == "--hopat" && i + 1 < args.Length) { double hv; if (double.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out hv)) ShotHopT = hv; }
             }
             try
             {
@@ -444,6 +446,30 @@ namespace DeskCat
         // ---------- 职业皮肤 ----------
         private string _skin = "default";
         private bool _luoHuman;   // 罗小黑双形态：false=猫形态，true=人形态（双击桌宠或右键菜单切换）
+        // 罗小黑桌宠化互动动作：挠头/站起来/跳两下/玩毛线球或伸懒腰/打哈欠/探头/扭一扭，整只桌宠参与但不影响打字/握鼠/睡眠
+        private string _luoAction = "", _luoLastAction = "";
+        private double _luoActionStart, _luoActionDur, _luoNextAction;
+        private Image _luoVideoImg;
+        private Image _luoVideoPrevImg;
+        private double _luoCrossStart = -1, _luoCrossDur = 0.45;
+        private bool _luoVideoOn;
+        private bool _luoVideoNeedBase;
+        private bool _luoIdleLoopOn;
+        private double _luoIdleT0;
+        private string _luoVideoPrefix = "";
+        private int _luoVideoFrame = -1;
+        private readonly System.Collections.Generic.Dictionary<string, int> _luoClipCounts = new System.Collections.Generic.Dictionary<string, int>();
+        private readonly System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<UIElement, Visibility>> _luoVideoSaved = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<UIElement, Visibility>>();
+        private int _luoActionSide = 1;
+        private ScaleTransform _luoRigScale;
+        private RotateTransform _luoRigRot;
+        private TranslateTransform _luoRigMove;
+        // 跳跃专用分层：坐垫留在地面，角色单独做蓄力→蹬地→腾空→落地缓冲→回正
+        private Image _luoGround;
+        private ScaleTransform _luoGroundScale;
+        private bool _luoJumpActive, _luoGroundOn;
+        private double _luoJumpDx, _luoJumpDy = 0, _luoJumpSx = 1, _luoJumpSy = 1, _luoJumpRot = 0, _luoGroundSy = 1;
+        private MenuItem _luoActionMenu, _luoMenuSpecial, _luoMenuYawn, _luoMenuPlay;
         private Canvas _skinBack, _skinBody, _skinHead, _skinProp;
         private Canvas _whiskerLayer;
         private Canvas _maidRig;
@@ -843,7 +869,7 @@ namespace DeskCat
             if (!IsSkinPackInstalled(_skin)) _skin = "default";
             if (scaleShot > 0) _scale = scaleShot;
             if (shotSkin != null && shotSkin.Length > 0) _skin = shotSkin;
-            if (shotPath != null && Program.ShotLuoHuman) _luoHuman = true;
+            if (shotPath != null) _luoHuman = Program.ShotLuoHuman;
             BuildScene();
             ApplySkin(_skin, false);
             ApplyKeyboardSkin();
@@ -2036,12 +2062,12 @@ namespace DeskCat
             });
             list.Add(new SkinPackEntry
             {
-                id = "luo", name = "罗小黑", version = "1.0.0",
-                desc = "罗小黑双形态 · 猫形态 / 人形态可双击或右键随时切换 · 敲键盘 / 鼠标跟随 / 眨眼脸红 / 眼神追踪 / 呼吸感与专属睡姿",
+                id = "luo", name = "罗小黑", version = "1.1.0",
+                desc = "罗小黑双形态 · 猫形态/人形态可切换 · 挠头/站起来/跳两下/玩毛线球/伸懒腰/打哈欠/探头/扭一扭等桌宠互动",
                 url = SkinPackReleaseBase + "luo.zip",
                 preview = SkinPackReleaseBase + "luo_preview.png",
-                size = 20440973,
-                sha256 = "e553a8617398a700d350860554e38e0289f884d04ff28036937cad9981f932e5"
+                size = 30251564,
+                sha256 = "10d48b3ac04e8744cd6b552bf0c301a875949d0846f9b4a4b91e8173b89b6942"
             });
             return list;
         }
@@ -2848,6 +2874,14 @@ namespace DeskCat
         {
             if (_maidV3Rig == null) return;
             _maidV3Rig.Children.Clear();
+            _maidV3Rig.RenderTransform = null;
+            _luoRigScale = null; _luoRigRot = null; _luoRigMove = null;
+            _luoGround = null; _luoGroundScale = null; _luoJumpActive = false; _luoGroundOn = false;
+            _luoJumpDx = _luoJumpDy = _luoJumpRot = 0; _luoJumpSx = _luoJumpSy = 1; _luoGroundSy = 1;
+            _luoAction = ""; _luoLastAction = "";
+            _luoVideoImg = null; _luoVideoPrevImg = null; _luoCrossStart = -1; _luoCrossDur = 0.45; _luoVideoOn = false; _luoVideoNeedBase = false; _luoIdleLoopOn = false; _luoIdleT0 = 0; _luoVideoPrefix = ""; _luoVideoFrame = -1; _luoClipCounts.Clear(); _luoVideoSaved.Clear();
+            _luoActionStart = 0; _luoActionDur = 0;
+            _luoNextAction = _now + 2.8 + _rnd.NextDouble() * 2.8;
             _v3HeadSources.Clear();
             _v3Glows.Clear();
             _v3Rings.Clear();
@@ -2858,6 +2892,19 @@ namespace DeskCat
             bool qiyu = _skin == "qiyu" || _skin == "miku" || _skin == "luo";
             _v3Qiyu = qiyu;
             bool luo = _skin == "luo";
+            if (luo && _maidV3Rig != null)
+            {
+                // 罗小黑整只桌宠的互动动作统一作用在最外层 Rig 上，底图、表情、手层一起动，不会脱节；
+                // 原点放在坐垫下沿中间，跳起/扭动时像立在桌面上的小摆件。
+                _luoRigScale = new ScaleTransform(1, 1);
+                _luoRigRot = new RotateTransform(0);
+                _luoRigMove = new TranslateTransform(0, 0);
+                _maidV3Rig.RenderTransformOrigin = new Point(0.5, 0.80);
+                _maidV3Rig.RenderTransform = new TransformGroup
+                {
+                    Children = new TransformCollection { _luoRigScale, _luoRigRot, _luoRigMove }
+                };
+            }
             // 切换 仆姆/祁煜 时重建分层，清空旧引用避免残留上一层素材。
             _v3Tail = _v3Body = _v3BodyMouse = _v3BodyIdle = _v3TypeBase = _v3Keyboard = _v3DeskMouse = null;
             _v3Head = _v3HeadFade = null;
@@ -2950,6 +2997,53 @@ namespace DeskCat
                     };
                 }
             }
+            if (luo && _v3TypeBase != null)
+            {
+                // 跳跃时角色与坐垫分离：坐垫层固定在下方，角色底图单独做位移/挤压拉伸
+                _v3TypeBase.RenderTransformOrigin = new Point(0.5, 0.93);
+                double luoK = MaidV3CanvasScale;
+                _luoGround = new Image
+                {
+                    Width = 1200 * luoK,
+                    Height = 1168 * luoK,
+                    Margin = new Thickness(0, MaidV3OffsetY, 0, 0),
+                    Source = LoadMaidArt(_luoHuman ? "luo_human_ground_hop.png" : "luo_cat_ground_hop.png"),
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed,
+                    Opacity = 0
+                };
+                RenderOptions.SetBitmapScalingMode(_luoGround, BitmapScalingMode.HighQuality);
+                _luoGroundScale = new ScaleTransform(1, 1);
+                _luoGround.RenderTransformOrigin = new Point(0.5, 0.96);
+                _luoGround.RenderTransform = _luoGroundScale;
+                int luoGroundIdx = _maidV3Rig.Children.IndexOf(_v3TypeBase);
+                if (luoGroundIdx >= 0) _maidV3Rig.Children.Insert(luoGroundIdx, _luoGround);
+                else _maidV3Rig.Children.Add(_luoGround);
+                // 真动画视频帧层：置于所有图层最上方，逐帧替换，避免整图晃动和拼接感。
+                _luoVideoPrevImg = new Image
+                {
+                    Width = 1200 * luoK,
+                    Height = 1168 * luoK,
+                    Margin = new Thickness(0, MaidV3OffsetY, 0, 0),
+                    Stretch = Stretch.Fill,
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed,
+                    Opacity = 0
+                };
+                RenderOptions.SetBitmapScalingMode(_luoVideoPrevImg, BitmapScalingMode.HighQuality);
+                _maidV3Rig.Children.Add(_luoVideoPrevImg);
+                _luoVideoImg = new Image
+                {
+                    Width = 1200 * luoK,
+                    Height = 1168 * luoK,
+                    Margin = new Thickness(0, MaidV3OffsetY, 0, 0),
+                    Stretch = Stretch.Fill,
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed
+                };
+                RenderOptions.SetBitmapScalingMode(_luoVideoImg, BitmapScalingMode.HighQuality);
+                _maidV3Rig.Children.Add(_luoVideoImg);
+            }
             if (!qiyu)
             {
                 // 所有头部差分帧预解码，切换时不现场读图，避免首帧卡顿和白闪。
@@ -3012,6 +3106,17 @@ namespace DeskCat
                 GetMaidV3HeadSource("qiyu_hand_r_up.png");
                 foreach (string f in new string[] { "idle", "mouse", "sleep" })
                     GetMaidV3HeadSource("qiyu_breath_" + f + ".png");
+                if (luo)
+                {
+                    foreach (string f in (_luoHuman ? new string[] { "scratch", "stand", "yawn" } : new string[] { "scratch", "stand", "toy" }))
+                    {
+                        GetMaidV3HeadSource("qiyu_frame_" + f + ".png");
+                        GetMaidV3HeadSource("qiyu_breath_" + f + ".png");
+                    }
+                    foreach (string f in new string[] { "hop_stand", "hop_stand2", "hop_crouch", "hop_air" })
+                        GetMaidV3HeadSource("qiyu_frame_" + f + ".png");
+                    GetMaidV3HeadSource(_luoHuman ? "luo_human_ground_hop.png" : "luo_cat_ground_hop.png");
+                }
                 foreach (string d in new string[] { "c", "l", "r", "u", "d" })
                     GetMaidV3HeadSource("qiyu_eyes_" + d + ".png");
                 for (int mi = 0; mi < 13; mi++)
@@ -3670,6 +3775,325 @@ namespace DeskCat
             _v3Rings.Add(new KeyValuePair<Ellipse, double>(ring, _now + 0.30));
         }
 
+        private string LuoClipFor(string act)
+        {
+            if (_skin != "luo" || act.Length == 0) return "";
+            if (act == "hop") return "jump";
+            if (_luoHuman && act == "stand") return "wave";
+            if (_luoHuman && (act == "stretch" || act == "yawn")) return "stretch";
+            if (_luoHuman && act == "scratch") return "scratch";
+            if (!_luoHuman && act == "stretch") return "stretch";
+            if (!_luoHuman && act == "scratch") return "wash";
+            return "";
+        }
+
+        private string LuoClipPrefix(string act)
+        {
+            string clip = LuoClipFor(act);
+            if (clip.Length == 0) return "";
+            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_" + clip + "_";
+        }
+
+        private int LuoClipFrameCount(string act)
+        {
+            string pre = LuoClipPrefix(act);
+            if (pre.Length == 0) return 0;
+            int n;
+            if (_luoClipCounts.TryGetValue(pre, out n)) return n;
+            n = 0;
+            try
+            {
+                string dirA = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets");
+                string dirB = SkinPackDir(_skin);
+                while (n < 600)
+                {
+                    string fn = pre + n.ToString("000") + ".png";
+                    if (!System.IO.File.Exists(System.IO.Path.Combine(dirA, fn)) && !System.IO.File.Exists(System.IO.Path.Combine(dirB, fn))) break;
+                    n++;
+                }
+            }
+            catch { n = 0; }
+            _luoClipCounts[pre] = n;
+            return n;
+        }
+
+        private BitmapImage LoadLuoAnimFrame(string fileName)
+        {
+            try
+            {
+                string file = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", fileName);
+                if (!System.IO.File.Exists(file)) file = System.IO.Path.Combine(SkinPackDir(_skin), fileName);
+                if (!System.IO.File.Exists(file)) return null;
+                using (var fs = new System.IO.FileStream(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read))
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                    bmp.StreamSource = fs;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    return bmp;
+                }
+            }
+            catch { return null; }
+        }
+
+        private void StartLuoVideo(string prefix)
+        {
+            if (!_luoVideoOn && _maidV3Rig != null)
+            {
+                _luoVideoSaved.Clear();
+                foreach (UIElement child in _maidV3Rig.Children)
+                {
+                    if (ReferenceEquals(child, _luoVideoImg) || ReferenceEquals(child, _luoVideoPrevImg)) continue;
+                    var fe = child as FrameworkElement;
+                    _luoVideoSaved.Add(new System.Collections.Generic.KeyValuePair<UIElement, Visibility>(child, fe != null ? fe.Visibility : Visibility.Visible));
+                    if (fe != null) fe.Visibility = Visibility.Collapsed;
+                }
+            }
+            _luoVideoOn = true;
+            _luoVideoPrefix = prefix;
+            _luoVideoFrame = -1;
+            double sc = prefix.IndexOf("_human_anim_", StringComparison.Ordinal) >= 0 ? 1.69 : 1.712;
+            double ox = prefix.IndexOf("_human_anim_", StringComparison.Ordinal) >= 0 ? -6.3 : -15.2;
+            double oy = prefix.IndexOf("_human_anim_", StringComparison.Ordinal) >= 0 ? -13.1 : -32.3;
+            double k = MaidV3CanvasScale;
+            // 720 原始视频映射到 1200×1168 画布；磁盘帧为等比缩小版，统一按 720 基准铺放。
+            _luoVideoImg.Width = 720.0 * sc * k;
+            _luoVideoImg.Height = 720.0 * sc * k;
+            _luoVideoImg.Margin = new Thickness(ox * k, MaidV3OffsetY + oy * k, 0, 0);
+            _luoVideoImg.Visibility = Visibility.Visible;
+            if (_luoVideoPrevImg != null)
+            {
+                _luoVideoPrevImg.Width = 720.0 * sc * k;
+                _luoVideoPrevImg.Height = 720.0 * sc * k;
+                _luoVideoPrevImg.Margin = new Thickness(ox * k, MaidV3OffsetY + oy * k, 0, 0);
+            }
+        }
+
+        private void StopLuoVideo()
+        {
+            if (_luoVideoImg != null)
+            {
+                _luoVideoImg.Visibility = Visibility.Collapsed;
+                _luoVideoImg.Source = null;
+            }
+            if (_luoVideoPrevImg != null)
+            {
+                _luoVideoPrevImg.Visibility = Visibility.Collapsed;
+                _luoVideoPrevImg.Source = null;
+            }
+            _luoCrossStart = -1;
+            foreach (var kv in _luoVideoSaved)
+            {
+                var fe = kv.Key as FrameworkElement;
+                if (fe != null) fe.Visibility = kv.Value;
+            }
+            _luoVideoSaved.Clear();
+            _luoVideoOn = false;
+            _luoVideoNeedBase = false;
+            _luoIdleLoopOn = false;
+            _luoVideoPrefix = "";
+            _luoVideoFrame = -1;
+            if (_v3TypeBase != null)
+            {
+                _v3TypeBase.Visibility = Visibility.Visible;
+                BitmapImage idle = GetMaidV3HeadSource("qiyu_frame_idle.png");
+                if (idle != null) _v3TypeBase.Source = idle;
+            }
+            _v3QiyuFrameKey = "qiyu_frame_idle.png";
+            if (_v3QiyuFade != null)
+            {
+                _v3QiyuFade.Visibility = Visibility.Visible;
+                _v3QiyuFade.Opacity = 0;
+            }
+            _v3QiyuFadeKey = "";
+            _luoJumpActive = false;
+            _luoGroundOn = false;
+            if (_luoGround != null) _luoGround.Visibility = Visibility.Collapsed;
+        }
+
+        private void BeginLuoCrossFade(double dur)
+        {
+            if (_luoVideoOn && _luoVideoImg != null && _luoVideoPrevImg != null && _luoVideoImg.Source != null)
+            {
+                _luoVideoPrevImg.Source = _luoVideoImg.Source;
+                _luoVideoPrevImg.Visibility = Visibility.Visible;
+                _luoVideoPrevImg.Opacity = 1.0;
+                _luoCrossStart = _now;
+                _luoCrossDur = dur;
+            }
+            else
+            {
+                _luoCrossStart = -1;
+                if (_luoVideoPrevImg != null) _luoVideoPrevImg.Visibility = Visibility.Collapsed;
+            }
+            if (_luoVideoImg != null) _luoVideoImg.Opacity = 1.0;
+        }
+
+        private void ApplyLuoCrossFade()
+        {
+            if (_luoVideoImg == null) return;
+            if (_luoCrossStart >= 0)
+            {
+                double cf = Math.Min(1.0, Math.Max(0.0, (_now - _luoCrossStart) / Math.Max(0.05, _luoCrossDur)));
+                double ce = cf * cf * (3.0 - 2.0 * cf);
+                _luoVideoImg.Opacity = ce;
+                if (_luoVideoPrevImg != null)
+                {
+                    _luoVideoPrevImg.Opacity = 1.0 - ce;
+                    if (cf >= 1.0) { _luoVideoPrevImg.Visibility = Visibility.Collapsed; _luoCrossStart = -1; _luoVideoImg.Opacity = 1.0; }
+                }
+            }
+            else _luoVideoImg.Opacity = 1.0;
+        }
+
+        private bool TryUpdateLuoVideoClip()
+        {
+            if (_skin != "luo" || _luoAction.Length == 0)
+            {
+                if (_luoVideoOn) StopLuoVideo();
+                return false;
+            }
+            int n = LuoClipFrameCount(_luoAction);
+            if (n <= 0 || _luoVideoImg == null)
+            {
+                if (_luoVideoOn) StopLuoVideo();
+                return false;
+            }
+            string pre = LuoClipPrefix(_luoAction);
+            double t = _shotPath != null ? (Program.ShotHopT >= 0 ? Program.ShotHopT : (_luoAction == "stand" ? 1.2 : 1.0)) : (_now - _luoActionStart);
+            int fi = (int)(t * 24.0 + 0.0001);
+            if (fi < 0) fi = 0;
+            if (fi >= n) fi = n - 1;
+            bool switched = _luoVideoPrefix != pre;
+            if (!_luoVideoOn || switched)
+            {
+                if (_luoVideoOn && switched && _shotPath == null) BeginLuoCrossFade(0.32);
+                else BeginLuoCrossFade(0.0);
+                StartLuoVideo(pre);
+            }
+            if (_luoVideoFrame != fi || _luoVideoImg.Source == null)
+            {
+                BitmapImage bmp = LoadLuoAnimFrame(pre + fi.ToString("000") + ".png");
+                if (bmp == null) { StopLuoVideo(); return false; }
+                _luoVideoImg.Source = bmp;
+                _luoVideoFrame = fi;
+            }
+            // 动作↔循环、动作↔动作之间都用上一帧交叉过渡，首尾坐姿对齐，避免硬切。
+            if (_shotPath != null) { _luoCrossStart = -1; if (_luoVideoPrevImg != null) _luoVideoPrevImg.Visibility = Visibility.Collapsed; _luoVideoImg.Opacity = 1.0; }
+            else ApplyLuoCrossFade();
+            _luoVideoNeedBase = false;
+            return true;
+        }
+
+        private string LuoIdlePrefix()
+        {
+            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_idle_";
+        }
+
+        private string LuoTypePrefix()
+        {
+            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_type_";
+        }
+
+        private string LuoMousePrefix()
+        {
+            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_mouse_";
+        }
+
+        private string LuoSleepPrefix()
+        {
+            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_sleep_";
+        }
+
+        private int LuoFrameCount(string pre)
+        {
+            if (_skin != "luo" || pre.Length == 0) return 0;
+            int n;
+            if (_luoClipCounts.TryGetValue(pre, out n)) return n;
+            n = 0;
+            try
+            {
+                string dirA = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets");
+                string dirB = SkinPackDir(_skin);
+                while (n < 600)
+                {
+                    string fn = pre + n.ToString("000") + ".png";
+                    if (!System.IO.File.Exists(System.IO.Path.Combine(dirA, fn)) && !System.IO.File.Exists(System.IO.Path.Combine(dirB, fn))) break;
+                    n++;
+                }
+            }
+            catch { n = 0; }
+            _luoClipCounts[pre] = n;
+            return n;
+        }
+
+        private bool UpdateLuoIdleLoop(bool typing, bool mouseActive, bool happy, bool sleeping, bool calmIdle, bool typePose)
+        {
+            string pref;
+            if (_shotPath != null && _shotState == "type") pref = LuoTypePrefix();
+            else if (_shotPath != null && _shotState == "mouse") pref = LuoMousePrefix();
+            else if (_shotPath != null && _shotState == "sleep") pref = LuoSleepPrefix();
+            else if (sleeping && LuoFrameCount(LuoSleepPrefix()) > 0) pref = LuoSleepPrefix();
+            else if (typing || typePose || _v3PulseL > 0.14 || _v3PulseR > 0.14) pref = LuoTypePrefix();
+            else if (mouseActive || _v3MouseReach > 0.30) pref = LuoMousePrefix();
+            else pref = LuoIdlePrefix();
+            int n = LuoFrameCount(pref);
+            if (n <= 0 && pref != LuoIdlePrefix() && pref != LuoSleepPrefix())
+            {
+                pref = LuoIdlePrefix();
+                n = LuoFrameCount(pref);
+            }
+            if (n <= 0 || _luoVideoImg == null)
+            {
+                if (_luoIdleLoopOn) StopLuoVideo();
+                return false;
+            }
+            bool shotIdle = _shotPath != null && (String.Equals(_shotState, "idle", StringComparison.Ordinal) || _shotState == "type" || _shotState == "mouse" || _shotState == "sleep");
+            // 静息/工作/打字/握鼠标/睡觉全部由逐帧循环动画承担，不再回退到静态底图。
+            bool want = _luoAction.Length == 0 && !happy && (_shotPath == null || shotIdle);
+            if (!want)
+            {
+                if (_luoIdleLoopOn) StopLuoVideo();
+                return false;
+            }
+            bool switchPref = _luoVideoPrefix != pref;
+            if (!_luoIdleLoopOn || switchPref)
+            {
+                bool hadOn = _luoIdleLoopOn || _luoVideoOn;
+                if (hadOn && switchPref && _shotPath == null && _luoVideoImg.Source != null && _luoVideoPrevImg != null)
+                {
+                    // 用上一帧动画做底做交叉淡入淡出：静息↔工作↔睡觉↔动作切换不闪现、不落回静态图。
+                    double cdur = pref == LuoSleepPrefix() ? 0.70 : (_luoVideoPrefix == LuoSleepPrefix() ? 0.55 : 0.30);
+                    BeginLuoCrossFade(cdur);
+                }
+                else
+                {
+                    BeginLuoCrossFade(0.0);
+                }
+                _luoIdleLoopOn = true;
+                StartLuoVideo(pref);
+                _luoIdleT0 = _now;
+            }
+            double dur = n / 24.0;
+            double t = _shotPath != null ? (Program.ShotHopT >= 0 ? Program.ShotHopT : dur * 0.4) : ((_now - _luoIdleT0) % dur);
+            int fi = (int)(t * 24.0 + 0.0001);
+            fi = ((fi % n) + n) % n;
+            if (_luoVideoFrame != fi || _luoVideoImg.Source == null || _luoVideoPrefix != pref)
+            {
+                BitmapImage bmp = LoadLuoAnimFrame(pref + fi.ToString("000") + ".png");
+                if (bmp == null) { StopLuoVideo(); return false; }
+                _luoVideoImg.Source = bmp;
+                _luoVideoFrame = fi;
+            }
+            if (_shotPath != null) { _luoCrossStart = -1; if (_luoVideoPrevImg != null) _luoVideoPrevImg.Visibility = Visibility.Collapsed; _luoVideoImg.Opacity = 1.0; }
+            else ApplyLuoCrossFade();
+            _luoVideoNeedBase = false;
+            return true;
+        }
+
         private void UpdateQiyuFrame(bool typing, bool mouseActive, bool happy, bool shy, bool blinking, bool sleeping, bool calmIdle, double poseTilt, double poseX, double poseY, bool idleSmile, double idleLookBiasX, double dt)
         {
             if (_v3TypeBase == null) return;
@@ -3682,6 +4106,63 @@ namespace DeskCat
             double motion = Math.Abs(ddx) + Math.Abs(ddy);
 
             bool typePose = typing || _v3PulseL > 0.14 || _v3PulseR > 0.14;
+            // 罗小黑桌宠化互动：空闲时随机做挠头/站起来/跳两下/玩毛线球等小动作；
+            // 打字、握鼠、睡觉、被摸头时立刻让位，不抢键盘和鼠标的交互。
+            if (_skin == "luo")
+            {
+                string shotAct = _shotPath != null ? _shotState : "";
+                bool shotIsLuoAct = shotAct.Length > 0 && IsLuoActionForCurrentForm(shotAct);
+                if (shotIsLuoAct)
+                {
+                    if (!String.Equals(_luoAction, shotAct, StringComparison.Ordinal))
+                    {
+                        _luoAction = shotAct;
+                        _luoActionStart = _now;
+                        _luoActionDur = LuoActionDuration(shotAct);
+                    }
+                }
+                else if (_shotPath == null)
+                {
+                    bool busy = typing || mouseActive || sleeping || _v3MouseReach > 0.30 || happy;
+                    if (busy)
+                    {
+                        _luoAction = "";
+                    }
+                    else if (_luoAction.Length > 0 && _now - _luoActionStart >= _luoActionDur)
+                    {
+                        _luoAction = "";
+                    }
+                    else if (_luoAction.Length == 0 && calmIdle && _now >= _luoNextAction && _v3QiyuFadeKey.Length == 0)
+                    {
+                        StartRandomLuoAction();
+                    }
+                }
+                else
+                {
+                    _luoAction = "";
+                }
+            }
+            if (_skin == "luo")
+            {
+                if (_luoIdleLoopOn && _luoAction.Length > 0)
+                {
+                    // 保持当前循环画面在屏上，交给动作分支用交叉淡化切入动作首帧。
+                    _luoIdleLoopOn = false;
+                }
+                else if (_luoAction.Length == 0 && UpdateLuoIdleLoop(typing, mouseActive, happy, sleeping, calmIdle, typePose))
+                {
+                    return;
+                }
+            }
+            if (_skin == "luo" && _luoAction.Length > 0 && LuoClipFrameCount(_luoAction) > 0)
+            {
+                if (!(_v3MouseReach > 0.30) && !mouseActive && !sleeping && TryUpdateLuoVideoClip()) return;
+                StopLuoVideo();
+            }
+            else if (_luoVideoOn)
+            {
+                StopLuoVideo();
+            }
             string key;
             if (sleeping)
             {
@@ -3696,15 +4177,37 @@ namespace DeskCat
             {
                 // 打字与待机统一使用同一待机底图：键盘/手/眨眼/歪头全部由局部层完成。
                 key = "qiyu_frame_idle.png";
+                if (_skin == "luo" && _luoAction.Length > 0)
+                {
+                    string ak = "";
+                    if (_luoAction == "hop" || _luoAction == "stand")
+                    {
+                        bool isHop = _luoAction == "hop";
+                        double ht = _shotPath != null ? (Program.ShotHopT >= 0 ? Program.ShotHopT : (isHop ? 0.65 : 0.95)) : (_now - _luoActionStart);
+                        string hp = isHop ? LuoHopPoseKey(ht) : LuoStandPoseKey(ht);
+                        if (hp.Length > 0) key = "qiyu_frame_hop_" + hp + ".png";
+                    }
+                    else
+                    {
+                        if (_luoAction == "scratch") ak = "scratch";
+                        else if (_luoAction == "stretch") ak = "stand";
+                        else if (_luoAction == "toy") ak = "toy";
+                        else if (_luoAction == "yawn") ak = "yawn";
+                        if (ak.Length > 0) key = "qiyu_frame_" + ak + ".png";
+                    }
+                }
             }
 
             bool wasSplitIdle = _v3QiyuFrameKey == "qiyu_frame_idle.png" && _v3QiyuFadeKey.Length == 0;
+            bool hopEnter = key.StartsWith("qiyu_frame_hop_", StringComparison.Ordinal)
+                && !_v3QiyuFrameKey.StartsWith("qiyu_frame_hop_", StringComparison.Ordinal);
             if (!String.Equals(key, _v3QiyuFrameKey, StringComparison.Ordinal))
             {
                 BitmapImage bmp = GetMaidV3HeadSource(key);
                 if (bmp != null)
                 {
-                    if (wasSplitIdle)
+                    if (hopEnter && _v3QiyuFade != null) { _v3QiyuFade.Opacity = 0; _v3QiyuFadeKey = ""; }
+                    if (wasSplitIdle && !hopEnter)
                     {
                         // 从“身体底图+头部层”的拆分待机态离开前，先把底图补成完整待机帧，避免淡入初期头部缺失。
                         BitmapImage curFull = GetMaidV3HeadSource(_v3QiyuFrameKey);
@@ -3712,7 +4215,7 @@ namespace DeskCat
                     }
                     string suffix = key.StartsWith("qiyu_frame_", StringComparison.Ordinal) ? key.Substring("qiyu_frame_".Length) : key;
                     BitmapImage breathBmp = GetMaidV3HeadSource("qiyu_breath_" + suffix);
-                    if (_v3QiyuFade != null)
+                    if (_v3QiyuFade != null && !hopEnter)
                     {
                         // 若上一次淡入尚未结束，先提交当前上层，再从它平滑过渡到新目标。
                         if (_v3QiyuFadeKey.Length > 0 && _v3QiyuFade.Source != null) _v3TypeBase.Source = _v3QiyuFade.Source;
@@ -3723,7 +4226,7 @@ namespace DeskCat
                         _v3QiyuFadeStart = _now;
                         _v3QiyuFadeElapsed = 0;
                         // 交叉淡入微调：握鼠/回待机略放慢更柔，睡眠入睡保持慢淡入。
-                        _v3QiyuFadeDur = key.Contains("mouse") ? 0.12 : key.Contains("sleep") ? 0.44 : 0.16;
+                        _v3QiyuFadeDur = key.Contains("mouse") ? 0.12 : key.Contains("sleep") ? 0.44 : key.Contains("hop_") ? 0.085 : 0.16;
                         if (_v3QiyuBreath != null && breathBmp != null) _v3QiyuBreath.Source = breathBmp;
                     }
                     else
@@ -3767,6 +4270,305 @@ namespace DeskCat
                 if (fullBmp != null && !ReferenceEquals(_v3TypeBase.Source, fullBmp)) _v3TypeBase.Source = fullBmp;
             }
             if (_v3QiyuHead != null) _v3QiyuHead.Visibility = splitIdle ? Visibility.Visible : Visibility.Collapsed;
+
+            // 罗小黑整只桌宠的互动动作变换：底图、表情、手层共用同一个 Rig 变换，不会出现“手和身体分开动”。
+            double luoMoveX = 0, luoMoveY = 0, luoRot = 0, luoSx = 1, luoSy = 1, luoLookBias = 0;
+            double luoHopT = 0, jumpDx = 0, jumpDy = 0, jumpSx = 1, jumpSy = 1, jumpRot = 0, groundSy = 1;
+            bool luoPlayfulFace = false, jumpOn = false, groundOn = false;
+            bool luoActionFrame = false;
+            if (_skin == "luo" && _luoAction.Length > 0)
+            {
+                bool shotHold = _shotPath != null && String.Equals(_shotState, _luoAction, StringComparison.Ordinal);
+                double pt = shotHold ? (_luoAction == "hop" ? 0.25 : 0.42) : (_now - _luoActionStart) / Math.Max(0.1, _luoActionDur);
+                pt = Math.Max(0.0, Math.Min(1.0, pt));
+                double env = MaidV3Smooth(Math.Min(1.0, pt / 0.13)) * MaidV3Smooth(Math.Min(1.0, (1.0 - pt) / 0.15));
+                luoActionFrame = key != "qiyu_frame_idle.png" && key != "qiyu_frame_mouse.png";
+                switch (_luoAction)
+                {
+                    case "scratch":
+                        if (_luoHuman)
+                        {
+                            // 人形态：一手挠头，身体左右轻摆有点不好意思
+                            luoRot = 0;
+                            luoMoveY = 0;
+                            luoSy = 1.0 + 0.012 * Math.Abs(Math.Sin(pt * Math.PI * 4.0)) * env;
+                            luoSx = 1.0 - 0.005 * Math.Abs(Math.Sin(pt * Math.PI * 4.0)) * env;
+                        }
+                        else
+                        {
+                            // 猫形态：抬起爪子快速挠耳朵，小脑袋跟着一抖一抖
+                            luoRot = 0;
+                            luoMoveY = 0;
+                            luoSy = 1.0 + 0.015 * Math.Abs(Math.Sin(pt * Math.PI * 4.2)) * env;
+                            luoSx = 1.0 - 0.007 * Math.Abs(Math.Sin(pt * Math.PI * 4.2)) * env;
+                        }
+                        break;
+                    case "stand":
+                        {
+                            double ht = _shotPath != null ? (Program.ShotHopT >= 0 ? Program.ShotHopT : 0.95) : (_now - _luoActionStart);
+                            luoHopT = ht;
+                            if (_luoHuman)
+                            {
+                                groundOn = ht < 2.30;
+                                if (ht < 0.24)
+                                {
+                                    double u = Math.Max(0.0, Math.Min(1.0, ht / 0.24));
+                                    double e = MaidV3Smooth(u);
+                                    jumpOn = true;
+                                    jumpSy = 1.0 - 0.08 * e; jumpSx = 1.0 + 0.04 * e; jumpDy = 8.0 * e; groundSy = 1.0 - 0.012 * e;
+                                }
+                                else if (ht < 0.56)
+                                {
+                                    double u = (ht - 0.24) / 0.32;
+                                    double e = MaidV3Smooth(u);
+                                    double ov = Math.Sin(Math.PI * u) * (1.0 - u);
+                                    jumpOn = true;
+                                    jumpSy = 0.88 + 0.12 * e + 0.065 * ov; jumpSx = 1.04 - 0.04 * e - 0.028 * ov;
+                                    jumpDy = 6.0 * (1.0 - e); groundSy = 1.0 - 0.035 * Math.Sin(Math.PI * u);
+                                }
+                                else if (ht < 1.86)
+                                {
+                                    double lt = ht - 0.56;
+                                    double swayEnv = Math.Min(1.0, lt / 0.22) * Math.Min(1.0, (1.86 - ht) / 0.22);
+                                    jumpOn = true;
+                                    jumpSy = 1.0 + 0.007 * Math.Sin(lt * 3.2);
+                                    jumpRot = 3.0 * Math.Sin(lt * 2.1) * swayEnv;
+                                    jumpDx = 2.0 * Math.Sin(lt * 2.1) * swayEnv;
+                                }
+                                else if (ht < 2.10)
+                                {
+                                    double u = (ht - 1.86) / 0.24;
+                                    double e = MaidV3Smooth(u);
+                                    jumpOn = true;
+                                    jumpSy = 1.0 - 0.11 * e; jumpSx = 1.0 + 0.055 * e; jumpDy = 9.0 * e; groundSy = 1.0 - 0.015 * e;
+                                }
+                            }
+                            else
+                            {
+                                groundOn = ht < 2.22;
+                                if (ht < 0.28)
+                                {
+                                    double u = Math.Max(0.0, Math.Min(1.0, ht / 0.28));
+                                    double e = MaidV3Smooth(u);
+                                    jumpOn = true;
+                                    jumpSy = 1.0 - 0.16 * e; jumpSx = 1.0 + 0.09 * e; jumpDy = 11.0 * e;
+                                    jumpRot = 1.5 * Math.Sin(ht * 30.0) * e; groundSy = 1.0 - 0.02 * e;
+                                }
+                                else if (ht < 0.52)
+                                {
+                                    double u = (ht - 0.28) / 0.24;
+                                    double e = MaidV3Smooth(u);
+                                    double ov = Math.Sin(Math.PI * u) * (1.0 - u);
+                                    jumpOn = true;
+                                    jumpSy = 0.84 + 0.16 * e + 0.07 * ov; jumpSx = 1.09 - 0.09 * e - 0.035 * ov;
+                                    jumpDy = 10.0 * (1.0 - e) - 5.0 * Math.Sin(Math.PI * u);
+                                    groundSy = 1.0 - 0.03 * Math.Sin(Math.PI * u);
+                                }
+                                else if (ht < 1.80)
+                                {
+                                    double lt = ht - 0.52;
+                                    double swayEnv = Math.Min(1.0, lt / 0.25) * Math.Min(1.0, (1.80 - ht) / 0.25);
+                                    jumpOn = true;
+                                    jumpSy = 1.0 + 0.008 * Math.Sin(lt * 3.4);
+                                    jumpRot = 3.2 * Math.Sin(lt * 2.1) * swayEnv;
+                                    jumpDx = 3.0 * Math.Sin(lt * 2.1) * swayEnv;
+                                }
+                                else if (ht < 2.05)
+                                {
+                                    double u = (ht - 1.80) / 0.25;
+                                    double e = MaidV3Smooth(u);
+                                    jumpOn = true;
+                                    jumpSy = 1.0 - 0.15 * e; jumpSx = 1.0 + 0.08 * e; jumpDy = 11.0 * e; groundSy = 1.0 - 0.02 * e;
+                                }
+                            }
+                            break;
+                        }
+                        case "hop":
+                        {
+                            // 分层真动画：坐垫固定在地面，角色单独蓄力下压→蹬地腾空→抛物线→落地缓冲→回弹站直
+                            double ht = _shotPath != null ? (Program.ShotHopT >= 0 ? Program.ShotHopT : 0.62) : (_now - _luoActionStart);
+                            luoHopT = ht;
+                            if (_luoHuman)
+                            {
+                                if (ht < 0.20)
+                                {
+                                    double u = Math.Max(0.0, Math.Min(1.0, ht / 0.20));
+                                    double e = MaidV3Smooth(u);
+                                    jumpOn = true; groundOn = true;
+                                    jumpSy = 0.93 + 0.07 * e; jumpSx = 1.02 - 0.02 * e;
+                                }
+                                else if (ht < 0.44)
+                                {
+                                    double u = Math.Min(1.0, (ht - 0.20) / 0.18);
+                                    double e = MaidV3Smooth(u);
+                                    jumpOn = true; groundOn = true;
+                                    jumpSy = 1.0 - 0.15 * e; jumpSx = 1.0 + 0.075 * e;
+                                    jumpDy = 11.0 * e; groundSy = 1.0 - 0.015 * e;
+                                }
+                                else if (ht < 1.04)
+                                {
+                                    double u = (ht - 0.44) / 0.60;
+                                    double edge = Math.Abs(1.0 - 2.0 * u);
+                                    const double H = 150.0;
+                                    jumpOn = true; groundOn = true;
+                                    jumpDy = -4.0 * H * u * (1.0 - u);
+                                    jumpSy = 1.0 + 0.055 * edge; jumpSx = 1.0 - 0.028 * edge;
+                                    jumpRot = -2.2 + 4.4 * u;
+                                }
+                                else if (ht < 1.26)
+                                {
+                                    double u = (ht - 1.04) / 0.22;
+                                    double sq = Math.Sin(Math.PI * u);
+                                    jumpOn = true; groundOn = true;
+                                    jumpSy = 1.05 - 0.25 * sq; jumpSx = 1.0 + 0.10 * sq;
+                                    groundSy = 1.0 - 0.055 * sq;
+                                }
+                                else if (ht < 1.64)
+                                {
+                                    double u = (ht - 1.26) / 0.38;
+                                    double e = MaidV3Smooth(u);
+                                    double ov = Math.Sin(Math.PI * u) * (1.0 - u);
+                                    jumpOn = true; groundOn = true;
+                                    jumpSy = 0.93 + 0.07 * e + 0.032 * ov; jumpSx = 1.0 + 0.028 * ov;
+                                    groundSy = 1.0 - 0.02 * Math.Sin(Math.PI * u) * (1.0 - u);
+                                }
+                                groundOn = ht < 1.84;
+                            }
+                            else
+                            {
+                                if (ht < 0.30)
+                                {
+                                    double u = Math.Max(0.0, Math.Min(1.0, ht / 0.30));
+                                    double e = MaidV3Smooth(u);
+                                    jumpOn = true; groundOn = true;
+                                    jumpSy = 1.0 - 0.17 * e; jumpSx = 1.0 + 0.095 * e;
+                                    jumpDy = 13.0 * e; jumpRot = 1.5 * Math.Sin(ht * 28.0) * e;
+                                    groundSy = 1.0 - 0.02 * e;
+                                }
+                                else if (ht < 0.90)
+                                {
+                                    double u = (ht - 0.30) / 0.60;
+                                    double edge = Math.Abs(1.0 - 2.0 * u);
+                                    const double H = 145.0;
+                                    jumpOn = true; groundOn = true;
+                                    jumpDy = -4.0 * H * u * (1.0 - u);
+                                    jumpSy = 1.0 + 0.065 * edge; jumpSx = 1.0 - 0.032 * edge;
+                                    jumpRot = -4.0 + 8.0 * u;
+                                }
+                                else if (ht < 1.18)
+                                {
+                                    double u = (ht - 0.90) / 0.28;
+                                    double sq = Math.Sin(Math.PI * u);
+                                    jumpOn = true; groundOn = true;
+                                    jumpSy = 1.03 - 0.27 * sq; jumpSx = 1.0 + 0.11 * sq;
+                                    groundSy = 1.0 - 0.06 * sq;
+                                }
+                                else if (ht < 1.42)
+                                {
+                                    double u = (ht - 1.18) / 0.24;
+                                    double e = MaidV3Smooth(u);
+                                    double ov = Math.Sin(Math.PI * u) * (1.0 - u);
+                                    jumpOn = true; groundOn = true;
+                                    jumpSy = 0.92 + 0.08 * e + 0.03 * ov; jumpSx = 1.0 + 0.03 * ov;
+                                    groundSy = 1.0 - 0.02 * Math.Sin(Math.PI * u) * (1.0 - u);
+                                }
+                                groundOn = ht < 1.48;
+                            }
+                            break;
+                        }
+                        case "toy":
+                        // 猫形态专属：压低身子左右扑毛线球，尾巴兴奋地晃
+                        luoRot = Math.Sin(pt * Math.PI * 4.0) * 0.9 * env;
+                        luoMoveX = 0;
+                        luoMoveY = 0;
+                        luoSy = 1.0 - 0.022 * Math.Abs(Math.Sin(pt * Math.PI * 4.0)) * env;
+                        luoSx = 1.0 + 0.012 * Math.Abs(Math.Sin(pt * Math.PI * 4.0)) * env;
+                        break;
+                    case "stretch":
+                        // 人形态专属：站起来慢慢伸个大懒腰，纵向舒展
+                        luoSy = 1.0 + 0.032 * env;
+                        luoSx = 1.0 - 0.011 * env;
+                        luoMoveY = 0;
+                        luoRot = 0;
+                        break;
+                    case "yawn":
+                        // 人形态专属：揉眼睛打哈欠，困得慢慢晃
+                        luoRot = 0;
+                        luoMoveY = 0;
+                        luoSy = 1.0 + (0.010 + 0.008 * Math.Sin(pt * Math.PI * 4.0)) * env;
+                        break;
+                    case "peek":
+                        // 探头张望：整只小家伙朝光标方向探出去一点，眼睛也跟过去
+                        luoMoveX = _luoActionSide * 4.0 * env;
+                        luoRot = _luoActionSide * 1.1 * env;
+                        luoMoveY = 0;
+                        luoLookBias = _luoActionSide * 0.75 * env;
+                        break;
+                    case "wiggle":
+                        {
+                            // 猫形态撒娇：呼噜呼噜左右蹭蹭，小开心表情
+                            double ph = pt * Math.PI * 2.0 * 4.0;
+                            luoMoveX = 0;
+                            luoRot = Math.Sin(ph) * 1.1 * env;
+                            luoMoveY = 0;
+                            luoSx = 1.0 + 0.014 * Math.Sin(ph) * env;
+                            luoSy = 1.0 + 0.010 * Math.Abs(Math.Sin(ph)) * env;
+                            luoPlayfulFace = pt > 0.12 && pt < 0.88;
+                        }
+                        break;
+                    case "dance":
+                        {
+                            // 人形态：开心地左右小碎步扭一扭
+                            double ph = pt * Math.PI * 2.0 * 4.0;
+                            luoMoveX = 0;
+                            luoRot = Math.Sin(ph) * 1.3 * env;
+                            luoMoveY = 0;
+                            luoSx = 1.0 + 0.016 * Math.Sin(ph) * env;
+                            luoSy = 1.0 + 0.012 * Math.Abs(Math.Sin(ph)) * env;
+                            luoPlayfulFace = pt > 0.10 && pt < 0.90;
+                        }
+                        break;
+                }
+            }
+            _luoJumpActive = jumpOn && _skin == "luo";
+            _luoGroundOn = groundOn && _skin == "luo";
+            _luoJumpDx = jumpDx; _luoJumpDy = jumpDy;
+            _luoJumpSx = jumpSx; _luoJumpSy = jumpSy;
+            _luoJumpRot = jumpRot; _luoGroundSy = groundSy;
+            if (_luoGround != null)
+            {
+                bool gShow = _luoGroundOn && (_luoAction == "hop" || _luoAction == "stand");
+                _luoGround.Visibility = gShow ? Visibility.Visible : Visibility.Collapsed;
+                if (gShow)
+                {
+                    if (_luoGround.Source == null)
+                        _luoGround.Source = GetMaidV3HeadSource(_luoHuman ? "luo_human_ground_hop.png" : "luo_cat_ground_hop.png");
+                    int gIdx = _maidV3Rig != null ? _maidV3Rig.Children.IndexOf(_v3TypeBase) : -1;
+                    if (gIdx >= 0 && _maidV3Rig.Children.IndexOf(_luoGround) > gIdx)
+                    {
+                        _maidV3Rig.Children.Remove(_luoGround);
+                        _maidV3Rig.Children.Insert(gIdx, _luoGround);
+                    }
+                    _luoGround.Opacity = 1.0;
+                    if (_luoGroundScale != null) _luoGroundScale.ScaleY = groundSy;
+                }
+                else
+                {
+                    _luoGround.Opacity = 0;
+                    if (_luoGroundScale != null) _luoGroundScale.ScaleY = 1;
+                }
+            }
+            if (_luoRigMove != null)
+            {
+                _luoRigMove.X = luoMoveX;
+                _luoRigMove.Y = luoMoveY;
+            }
+            if (_luoRigRot != null) _luoRigRot.Angle = luoRot;
+            if (_luoRigScale != null)
+            {
+                _luoRigScale.ScaleX = luoSx;
+                _luoRigScale.ScaleY = luoSy;
+            }
 
             // 初音未来听音乐：仅在空闲拆分待机时进入（打字/握鼠/睡眠优先），柔和淡入淡出，音乐暂停后平滑回到日常动作。
             bool mikuMusicOn = _skin == "miku" && _musicActive && splitIdle && !typing && !mouseActive && !sleeping;
@@ -3984,13 +4786,13 @@ namespace DeskCat
             double breathPeriod = sleepKey ? 5.6 : 4.2;
             double breathAmt = 0.5 - 0.5 * Math.Cos((_v3QiyuAnimTime / breathPeriod) * Math.PI * 2.0);
             if (_v3QiyuBreath != null)
-                _v3QiyuBreath.Opacity = _v3QiyuBreath.Source != null ? breathAmt * fadeA : 0;
+                _v3QiyuBreath.Opacity = (_v3QiyuBreath.Source != null && !_luoGroundOn) ? breathAmt * fadeA : 0;
 
             UpdateQiyuSleepFx(sleeping, dt);
 
             // 眨眼改为仅眼睛局部的闭眼层：底图、身体、头发和打字手都不换帧，不再整身闪一下。
             bool musicFaceOn = _skin == "miku" && _v3MusicBlend > 0.28;
-            bool happyLike = happy || shy || idleSmile || musicFaceOn;
+            bool happyLike = happy || shy || idleSmile || musicFaceOn || luoPlayfulFace;
             bool blinkShow = blinking && !happyLike && key == "qiyu_frame_idle.png" && _v3QiyuFadeKey.Length == 0;
             if (_v3QiyuBlink != null)
             {
@@ -4013,7 +4815,7 @@ namespace DeskCat
             }
 
             // 开心/害羞：仅头部表情层淡入淡出，身体保持当前手势（握鼠/键盘/打字手）；闲置“偷偷开心”也复用此层。
-            double happyTarget = (happyLike && !sleeping && !sleepKey) ? 1.0 : 0.0;
+            double happyTarget = (happyLike && !sleeping && !sleepKey && !luoActionFrame) ? 1.0 : 0.0;
             if (_skin == "miku" && musicFaceOn && !sleeping && !sleepKey) happyTarget = 1.0;
             _v3QiyuHappyAlpha += (happyTarget - _v3QiyuHappyAlpha) * (1.0 - Math.Exp(-dt * (happyTarget > _v3QiyuHappyAlpha ? 12.0 : 9.0)));
             if (happyTarget <= 0.0 && _v3QiyuHappyAlpha < 0.01) _v3QiyuHappyAlpha = 0.0;
@@ -4037,8 +4839,8 @@ namespace DeskCat
 
             // 眼神跟随重做：用五张自然方向眼帧做眼周局部交叉淡入，方向用滞回阈值选择（避免边缘抖动），
             // 不再平移贴片虹膜；眼睛层与头部层共用同一旋转/平移变换，歪头/点头时眼神仍贴合原画。
-            bool eyesAllowed = !(blinkShow || happyLike || sleepKey) && _v3QiyuFadeKey.Length == 0;
-            double gazeTargetX = _v3QiyuCursorX + idleLookBiasX;
+            bool eyesAllowed = !(blinkShow || happyLike || sleepKey || luoActionFrame) && _v3QiyuFadeKey.Length == 0;
+            double gazeTargetX = _v3QiyuCursorX + idleLookBiasX + luoLookBias;
             _v3QiyuGazeX += (gazeTargetX - _v3QiyuGazeX) * (1 - Math.Exp(-dt * 7.2));
             _v3QiyuGazeY += (_v3QiyuCursorY - _v3QiyuGazeY) * (1 - Math.Exp(-dt * 7.2));
             _v3QiyuEyesAlpha += ((eyesAllowed ? 1.0 : 0.0) - _v3QiyuEyesAlpha) * (1.0 - Math.Exp(-dt * (eyesAllowed ? 14.0 : 22.0)));
@@ -4671,7 +5473,7 @@ namespace DeskCat
                 bool shotHappy = _shotPath != null && _shotState == "pet";
                 bool shotTilt = _shotPath != null && _shotState == "tilt";
                 if (_v3QiyuNextShy <= 0) _v3QiyuNextShy = _now + 7.0;
-                if (calmIdle && !happy && !idleSmile && _now >= _v3QiyuNextShy && !mikuMusicQuiet)
+                if (calmIdle && !happy && !idleSmile && _now >= _v3QiyuNextShy && !mikuMusicQuiet && (_skin != "luo" || _luoAction.Length == 0))
                 {
                     _v3QiyuShyUntil = _now + 1.75;
                     _v3QiyuNextShy = _now + 10.0 + _rnd.NextDouble() * 8.0;
@@ -4682,16 +5484,16 @@ namespace DeskCat
 
                 // 祁煜的敲键、握鼠微动、歪头、眨眼、脸红全部由局部差分整帧本身完成；
                 // 不再对整个人物做旋转、平移或呼吸缩放，避免任何“整体晃动”。
-                if (_v3QiyuTilt != null) _v3QiyuTilt.Angle = 0;
+                if (_v3QiyuTilt != null) _v3QiyuTilt.Angle = _luoJumpActive ? _luoJumpRot : 0;
                 if (_v3TypeBaseMove != null)
                 {
-                    _v3TypeBaseMove.X = 0;
-                    _v3TypeBaseMove.Y = 0;
+                    _v3TypeBaseMove.X = _luoJumpActive ? _luoJumpDx * MaidV3CanvasScale : 0;
+                    _v3TypeBaseMove.Y = _luoJumpActive ? _luoJumpDy * MaidV3CanvasScale : 0;
                 }
                 if (_v3TypeBaseBreath != null)
                 {
-                    _v3TypeBaseBreath.ScaleX = 1;
-                    _v3TypeBaseBreath.ScaleY = 1;
+                    _v3TypeBaseBreath.ScaleX = _luoJumpActive ? _luoJumpSx : 1;
+                    _v3TypeBaseBreath.ScaleY = _luoJumpActive ? _luoJumpSy : 1;
                 }
             }
 
@@ -4720,7 +5522,7 @@ namespace DeskCat
             if (_v3TypeBase != null)
             {
                 _v3TypeBase.Opacity = 1;
-                _v3TypeBase.Visibility = Visibility.Visible;
+                _v3TypeBase.Visibility = (_luoVideoOn && !_luoVideoNeedBase) ? Visibility.Collapsed : Visibility.Visible;
             }
             if (_v3Body != null)
             {
@@ -6239,7 +7041,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.15";
+        private const string AppVer = "1.3.16";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases?per_page=30";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -7374,6 +8176,29 @@ namespace DeskCat
             _luoFormItem = new MenuItem { Header = "切换形态（当前：猫形态）", Visibility = Visibility.Collapsed };
             Stay(_luoFormItem, delegate { ToggleLuoForm(); });
             skinMenu.Items.Add(_luoFormItem);
+            _luoActionMenu = new MenuItem { Header = "和罗小黑互动", Visibility = Visibility.Collapsed };
+            var luoActScratch = new MenuItem { Header = "挠挠头" };
+            Stay(luoActScratch, delegate { TriggerLuoAction("scratch"); });
+            _luoActionMenu.Items.Add(luoActScratch);
+            var luoActStand = new MenuItem { Header = "站起来" };
+            Stay(luoActStand, delegate { TriggerLuoAction("stand"); });
+            _luoActionMenu.Items.Add(luoActStand);
+            var luoActHop = new MenuItem { Header = "跳两下" };
+            Stay(luoActHop, delegate { TriggerLuoAction("hop"); });
+            _luoActionMenu.Items.Add(luoActHop);
+            _luoMenuSpecial = new MenuItem { Header = "玩毛线球" };
+            Stay(_luoMenuSpecial, delegate { TriggerLuoAction("special"); });
+            _luoActionMenu.Items.Add(_luoMenuSpecial);
+            _luoMenuYawn = new MenuItem { Header = "打个哈欠" };
+            Stay(_luoMenuYawn, delegate { TriggerLuoAction("yawn"); });
+            _luoActionMenu.Items.Add(_luoMenuYawn);
+            var luoActPeek = new MenuItem { Header = "探头张望" };
+            Stay(luoActPeek, delegate { TriggerLuoAction("peek"); });
+            _luoActionMenu.Items.Add(luoActPeek);
+            _luoMenuPlay = new MenuItem { Header = "蹭蹭撒娇" };
+            Stay(_luoMenuPlay, delegate { TriggerLuoAction("play"); });
+            _luoActionMenu.Items.Add(_luoMenuPlay);
+            skinMenu.Items.Add(_luoActionMenu);
             _menu.Items.Add(skinMenu);
 
             // 交互: 睡觉/碎碎念/烦躁 三档可调
@@ -8979,6 +9804,13 @@ namespace DeskCat
                 _luoFormItem.Visibility = _skin == "luo" ? Visibility.Visible : Visibility.Collapsed;
                 _luoFormItem.Header = "切换形态（当前：" + (_luoHuman ? "人形态" : "猫形态") + "）";
             }
+            if (_luoActionMenu != null)
+            {
+                _luoActionMenu.Visibility = _skin == "luo" ? Visibility.Visible : Visibility.Collapsed;
+                if (_luoMenuSpecial != null) _luoMenuSpecial.Header = _luoHuman ? "伸个懒腰" : "玩毛线球";
+                if (_luoMenuYawn != null) _luoMenuYawn.Visibility = _luoHuman ? Visibility.Visible : Visibility.Collapsed;
+                if (_luoMenuPlay != null) _luoMenuPlay.Header = _luoHuman ? "开心扭一扭" : "蹭蹭撒娇";
+            }
             for (int i = 0; i < _sleepItems.Count; i++) _sleepItems[i].IsChecked = _sleepVals[i] == _sleepIdleSec;
             for (int i = 0; i < _chatItems.Count; i++) _chatItems[i].IsChecked = i == _chatLevel;
             for (int i = 0; i < _irritItems.Count; i++) _irritItems[i].IsChecked = _irritVals[i] == _irritSec;
@@ -10159,6 +10991,96 @@ namespace DeskCat
                     }
                 }
             }
+        }
+
+        private static readonly string[] LuoCatActions = { "scratch", "stand", "hop", "toy", "peek", "wiggle" };
+        private static readonly string[] LuoHumanActions = { "scratch", "stand", "hop", "stretch", "yawn", "peek", "dance" };
+
+        private bool IsLuoActionForCurrentForm(string act)
+        {
+            return Array.IndexOf(_luoHuman ? LuoHumanActions : LuoCatActions, act) >= 0;
+        }
+
+        private string LuoHopPoseKey(double ht)
+        {
+            if (_luoHuman)
+            {
+                if (ht < 0.20) return "stand";
+                if (ht < 0.44) return "crouch";
+                if (ht < 1.04) return "air";
+                if (ht < 1.26) return "crouch";
+                if (ht < 1.64) return "stand";
+                return "";
+            }
+            if (ht < 0.30) return "crouch";
+            if (ht < 0.90) return "air";
+            if (ht < 1.30) return "crouch";
+            return "";
+        }
+
+        private string LuoStandPoseKey(double ht)
+        {
+            if (_luoHuman)
+            {
+                if (ht < 0.24) return "crouch";
+                if (ht < 1.86) return "stand2";
+                if (ht < 2.10) return "crouch";
+                return "";
+            }
+            if (ht < 0.28) return "crouch";
+            if (ht < 1.80) return "stand2";
+            if (ht < 2.05) return "crouch";
+            return "";
+        }
+
+        private double LuoActionDuration(string act)
+        {
+            int cpFrames = LuoClipFrameCount(act);
+            if (cpFrames > 0) return cpFrames / 24.0;
+            switch (act)
+            {
+                case "scratch": return 2.7;
+                case "stand": return _luoHuman ? 2.4 : 2.3;
+                case "hop": return _luoHuman ? 1.88 : 1.72;
+                case "toy": return 3.4;
+                case "stretch": return 3.1;
+                case "yawn": return 3.1;
+                case "peek": return 2.4;
+                case "wiggle": return 2.2;
+                case "dance": return 2.4;
+                default: return 2.4;
+            }
+        }
+
+        private void StartLuoAction(string act, bool fromUser)
+        {
+            if (!IsLuoActionForCurrentForm(act)) return;
+            _luoAction = act;
+            _luoLastAction = act;
+            _luoActionStart = _now;
+            _luoActionDur = LuoActionDuration(act);
+            _luoActionSide = _v3QiyuCursorX >= 0 ? 1 : -1;
+            _luoNextAction = _now + _luoActionDur + 3.8 + _rnd.NextDouble() * 5.0;
+            if (fromUser) Log("罗小黑互动动作: " + act + " (" + (_luoHuman ? "human" : "cat") + ")");
+        }
+
+        private void StartRandomLuoAction()
+        {
+            string[] pool = _luoHuman ? LuoHumanActions : LuoCatActions;
+            int idx = _rnd.Next(pool.Length);
+            if (pool.Length > 1 && String.Equals(pool[idx], _luoLastAction, StringComparison.Ordinal))
+                idx = (idx + 1 + _rnd.Next(pool.Length - 1)) % pool.Length;
+            StartLuoAction(pool[idx], false);
+        }
+
+        private void TriggerLuoAction(string act)
+        {
+            if (_skin != "luo") return;
+            if (act == "special") act = _luoHuman ? "stretch" : "toy";
+            else if (act == "play") act = _luoHuman ? "dance" : "wiggle";
+            if (!IsLuoActionForCurrentForm(act)) return;
+            // 睡眠/打字/握鼠时点菜单动作：先取消动作，让 UpdateQiyuFrame 平滑切回当前状态，不硬打断键盘和鼠标。
+            StartLuoAction(act, true);
         }
 
         private void ToggleLuoForm()
