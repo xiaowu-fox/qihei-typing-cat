@@ -3853,6 +3853,10 @@ namespace DeskCat
                 }
             }
             _luoVideoOn = true;
+            // 逐帧视频层自身不参与命中测试（避免挡住旧图层和动画），
+            // 但挂上画布后所有旧图层会被隐藏；给根画布透明底以接收鼠标事件，
+            // WM_NCHITTEST 再按当前帧像素 alpha 判断是否穿透，保证能点能拖能右键。
+            if (_root != null) _root.Background = Brushes.Transparent;
             _luoVideoPrefix = prefix;
             _luoVideoFrame = -1;
             double sc = prefix.IndexOf("_human_anim_", StringComparison.Ordinal) >= 0 ? 1.69 : 1.712;
@@ -3892,6 +3896,7 @@ namespace DeskCat
             }
             _luoVideoSaved.Clear();
             _luoVideoOn = false;
+            if (_root != null) _root.Background = null;
             _luoVideoNeedBase = false;
             _luoIdleLoopOn = false;
             _luoVideoPrefix = "";
@@ -7041,7 +7046,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.16";
+        private const string AppVer = "1.3.17";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases?per_page=30";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -12019,11 +12024,46 @@ namespace DeskCat
             Log("钩子安装 KB=" + (_kbHook != IntPtr.Zero) + " MS=" + (_msHook != IntPtr.Zero));
         }
 
+        private bool HitLuoVideoLayer(Image layer, Point screenPt)
+        {
+            if (layer == null || layer.Visibility != Visibility.Visible || layer.Source == null) return false;
+            var bs = layer.Source as BitmapSource;
+            if (bs == null || bs.PixelWidth <= 0 || bs.PixelHeight <= 0) return false;
+            try
+            {
+                Point p = layer.PointFromScreen(screenPt);
+                double w = layer.ActualWidth > 0 ? layer.ActualWidth : layer.Width;
+                double h = layer.ActualHeight > 0 ? layer.ActualHeight : layer.Height;
+                if (double.IsNaN(w) || double.IsNaN(h) || w <= 0 || h <= 0) return false;
+                int px = (int)Math.Floor(p.X / w * bs.PixelWidth);
+                int py = (int)Math.Floor(p.Y / h * bs.PixelHeight);
+                // 稍微放宽命中范围，让胡须、尾巴、坐垫边缘也好点中
+                int pad = 7;
+                int x0 = Math.Max(0, px - pad), x1 = Math.Min(bs.PixelWidth - 1, px + pad);
+                int y0 = Math.Max(0, py - pad), y1 = Math.Min(bs.PixelHeight - 1, py + pad);
+                if (x1 < x0 || y1 < y0) return false;
+                int rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+                byte[] buf = new byte[rw * rh * 4];
+                bs.CopyPixels(new Int32Rect(x0, y0, rw, rh), buf, rw * 4, 0);
+                for (int i = 3; i < buf.Length; i += 4) if (buf[i] > 24) return true;
+                return false;
+            }
+            catch { return false; }
+        }
+
         private bool HitCat(Point screenPt)
         {
             // v2 修复: 对窗口整体做命中测试, 缩放下坐标系也正确
             try
             {
+                // 罗小黑逐帧动画播放时旧图层都隐藏了：按当前帧真实像素透明区域判断穿透，
+                // 同时根画布已垫透明底接收 WPF 鼠标事件，避免“看得到却点不到”。
+                if (_luoVideoOn)
+                {
+                    bool hasLayer = (_luoVideoImg != null && _luoVideoImg.Source != null) || (_luoVideoPrevImg != null && _luoVideoPrevImg.Source != null);
+                    if (hasLayer)
+                        return HitLuoVideoLayer(_luoVideoImg, screenPt) || HitLuoVideoLayer(_luoVideoPrevImg, screenPt);
+                }
                 Point pt = PointFromScreen(screenPt);
                 bool hit = false;
                 VisualTreeHelper.HitTest(this, null,
