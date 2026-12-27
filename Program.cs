@@ -445,7 +445,7 @@ namespace DeskCat
 
         // ---------- 职业皮肤 ----------
         private string _skin = "default";
-        private bool _luoHuman;   // 罗小黑双形态：false=猫形态，true=人形态（双击桌宠或右键菜单切换）
+        private bool _luoHuman = true;   // 罗小黑仅保留人形态
         // 罗小黑桌宠化互动动作：挠头/站起来/跳两下/玩毛线球或伸懒腰/打哈欠/探头/扭一扭，整只桌宠参与但不影响打字/握鼠/睡眠
         private string _luoAction = "", _luoLastAction = "";
         private double _luoActionStart, _luoActionDur, _luoNextAction;
@@ -469,7 +469,7 @@ namespace DeskCat
         private ScaleTransform _luoGroundScale;
         private bool _luoJumpActive, _luoGroundOn;
         private double _luoJumpDx, _luoJumpDy = 0, _luoJumpSx = 1, _luoJumpSy = 1, _luoJumpRot = 0, _luoGroundSy = 1;
-        private MenuItem _luoActionMenu, _luoMenuSpecial, _luoMenuYawn, _luoMenuPlay;
+        private MenuItem _luoActionMenu;
         private Canvas _skinBack, _skinBody, _skinHead, _skinProp;
         private Canvas _whiskerLayer;
         private Canvas _maidRig;
@@ -614,8 +614,7 @@ namespace DeskCat
         private Canvas _mainMouse;
         private readonly List<MenuItem> _skinItems = new List<MenuItem>();
         private readonly List<string> _skinVals = new List<string>();
-        private MenuItem _luoFormItem;
-        private readonly string _shotSkin, _shotState;
+                private readonly string _shotSkin, _shotState;
 
         // ---------- 天气 ----------
         private class WeatherData
@@ -869,7 +868,7 @@ namespace DeskCat
             if (!IsSkinPackInstalled(_skin)) _skin = "default";
             if (scaleShot > 0) _scale = scaleShot;
             if (shotSkin != null && shotSkin.Length > 0) _skin = shotSkin;
-            if (shotPath != null) _luoHuman = Program.ShotLuoHuman;
+            if (shotPath != null) _luoHuman = true;
             BuildScene();
             ApplySkin(_skin, false);
             ApplyKeyboardSkin();
@@ -1922,7 +1921,7 @@ namespace DeskCat
                 if ((_skin == "miku" || _skin == "luo") && resourceName.StartsWith("qiyu_", StringComparison.Ordinal))
                 {
                     if (_skin == "miku") resourceName = "miku_" + resourceName.Substring(5);
-                    else resourceName = (_luoHuman ? "luo_human_" : "luo_cat_") + resourceName.Substring(5);
+                    else resourceName = "luo_human_" + resourceName.Substring(5);
                 }
                 var asm = System.Reflection.Assembly.GetExecutingAssembly();
                 foreach (string name in asm.GetManifestResourceNames())
@@ -2009,7 +2008,7 @@ namespace DeskCat
             if (!IsPackSkin(id)) return true;
             try
             {
-                string marker = id == "qiyu" ? "qiyu_frame_idle.png" : id == "miku" ? "miku_frame_idle.png" : id == "luo" ? "luo_cat_frame_idle.png" : "maidv3_desktop_base_notail.png";
+                string marker = id == "qiyu" ? "qiyu_frame_idle.png" : id == "miku" ? "miku_frame_idle.png" : id == "luo" ? "luo_human_frame_idle.png" : "maidv3_desktop_base_notail.png";
                 if (File.Exists(System.IO.Path.Combine(SkinPackDir(id), marker))) return true;
                 // 开发目录/便携版 assets 兜底
                 return File.Exists(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", marker));
@@ -3007,7 +3006,7 @@ namespace DeskCat
                     Width = 1200 * luoK,
                     Height = 1168 * luoK,
                     Margin = new Thickness(0, MaidV3OffsetY, 0, 0),
-                    Source = LoadMaidArt(_luoHuman ? "luo_human_ground_hop.png" : "luo_cat_ground_hop.png"),
+                    Source = LoadMaidArt("luo_human_ground_hop.png"),
                     IsHitTestVisible = false,
                     Visibility = Visibility.Collapsed,
                     Opacity = 0
@@ -3115,7 +3114,7 @@ namespace DeskCat
                     }
                     foreach (string f in new string[] { "hop_stand", "hop_stand2", "hop_crouch", "hop_air" })
                         GetMaidV3HeadSource("qiyu_frame_" + f + ".png");
-                    GetMaidV3HeadSource(_luoHuman ? "luo_human_ground_hop.png" : "luo_cat_ground_hop.png");
+                    GetMaidV3HeadSource("luo_human_ground_hop.png");
                 }
                 foreach (string d in new string[] { "c", "l", "r", "u", "d" })
                     GetMaidV3HeadSource("qiyu_eyes_" + d + ".png");
@@ -3778,12 +3777,8 @@ namespace DeskCat
         private string LuoClipFor(string act)
         {
             if (_skin != "luo" || act.Length == 0) return "";
-            if (act == "hop") return "jump";
-            if (_luoHuman && act == "stand") return "wave";
-            if (_luoHuman && (act == "stretch" || act == "yawn")) return "stretch";
-            if (_luoHuman && act == "scratch") return "scratch";
-            if (!_luoHuman && act == "stretch") return "stretch";
-            if (!_luoHuman && act == "scratch") return "wash";
+            // 罗小黑只保留真正逐帧动画动作：挥手 / 伸懒腰 / 挠头；跳跃和静态动作全部移除。
+            if (act == "wave" || act == "stretch" || act == "scratch") return act;
             return "";
         }
 
@@ -3791,7 +3786,7 @@ namespace DeskCat
         {
             string clip = LuoClipFor(act);
             if (clip.Length == 0) return "";
-            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_" + clip + "_";
+            return "luo_human_anim_" + clip + "_";
         }
 
         private int LuoClipFrameCount(string act)
@@ -3995,22 +3990,22 @@ namespace DeskCat
 
         private string LuoIdlePrefix()
         {
-            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_idle_";
+            return "luo_human_anim_idle_";
         }
 
         private string LuoTypePrefix()
         {
-            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_type_";
+            return "luo_human_anim_type_";
         }
 
         private string LuoMousePrefix()
         {
-            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_mouse_";
+            return "luo_human_anim_mouse_";
         }
 
         private string LuoSleepPrefix()
         {
-            return "luo_" + (_luoHuman ? "human" : "cat") + "_anim_sleep_";
+            return "luo_human_anim_sleep_";
         }
 
         private int LuoFrameCount(string pre)
@@ -4547,7 +4542,7 @@ namespace DeskCat
                 if (gShow)
                 {
                     if (_luoGround.Source == null)
-                        _luoGround.Source = GetMaidV3HeadSource(_luoHuman ? "luo_human_ground_hop.png" : "luo_cat_ground_hop.png");
+                        _luoGround.Source = GetMaidV3HeadSource("luo_human_ground_hop.png");
                     int gIdx = _maidV3Rig != null ? _maidV3Rig.Children.IndexOf(_v3TypeBase) : -1;
                     if (gIdx >= 0 && _maidV3Rig.Children.IndexOf(_luoGround) > gIdx)
                     {
@@ -7046,7 +7041,7 @@ namespace DeskCat
         }
 
         // ---------- v1.0.0 自动更新(GitHub Releases: 自动检测 + 一键更新) ----------
-        private const string AppVer = "1.3.17";
+        private const string AppVer = "1.3.18";
         private const string GithubApi = "https://api.github.com/repos/xiaowu-fox/qihei-typing-cat/releases?per_page=30";
         private const string GithubPage = "https://github.com/xiaowu-fox/qihei-typing-cat/releases/latest";
         private string _skipVer = "";
@@ -8178,31 +8173,16 @@ namespace DeskCat
                 skinMenu.Items.Add(item);
                 _skinItems.Add(item); _skinVals.Add(sid);
             }
-            _luoFormItem = new MenuItem { Header = "切换形态（当前：猫形态）", Visibility = Visibility.Collapsed };
-            Stay(_luoFormItem, delegate { ToggleLuoForm(); });
-            skinMenu.Items.Add(_luoFormItem);
             _luoActionMenu = new MenuItem { Header = "和罗小黑互动", Visibility = Visibility.Collapsed };
             var luoActScratch = new MenuItem { Header = "挠挠头" };
             Stay(luoActScratch, delegate { TriggerLuoAction("scratch"); });
             _luoActionMenu.Items.Add(luoActScratch);
-            var luoActStand = new MenuItem { Header = "站起来" };
-            Stay(luoActStand, delegate { TriggerLuoAction("stand"); });
-            _luoActionMenu.Items.Add(luoActStand);
-            var luoActHop = new MenuItem { Header = "跳两下" };
-            Stay(luoActHop, delegate { TriggerLuoAction("hop"); });
-            _luoActionMenu.Items.Add(luoActHop);
-            _luoMenuSpecial = new MenuItem { Header = "玩毛线球" };
-            Stay(_luoMenuSpecial, delegate { TriggerLuoAction("special"); });
-            _luoActionMenu.Items.Add(_luoMenuSpecial);
-            _luoMenuYawn = new MenuItem { Header = "打个哈欠" };
-            Stay(_luoMenuYawn, delegate { TriggerLuoAction("yawn"); });
-            _luoActionMenu.Items.Add(_luoMenuYawn);
-            var luoActPeek = new MenuItem { Header = "探头张望" };
-            Stay(luoActPeek, delegate { TriggerLuoAction("peek"); });
-            _luoActionMenu.Items.Add(luoActPeek);
-            _luoMenuPlay = new MenuItem { Header = "蹭蹭撒娇" };
-            Stay(_luoMenuPlay, delegate { TriggerLuoAction("play"); });
-            _luoActionMenu.Items.Add(_luoMenuPlay);
+            var luoActWave = new MenuItem { Header = "挥挥手" };
+            Stay(luoActWave, delegate { TriggerLuoAction("wave"); });
+            _luoActionMenu.Items.Add(luoActWave);
+            var luoActStretch = new MenuItem { Header = "伸个懒腰" };
+            Stay(luoActStretch, delegate { TriggerLuoAction("stretch"); });
+            _luoActionMenu.Items.Add(luoActStretch);
             skinMenu.Items.Add(_luoActionMenu);
             _menu.Items.Add(skinMenu);
 
@@ -9804,17 +9784,9 @@ namespace DeskCat
                 string header = i < SkinNames.Length ? SkinNames[i] : sid;
                 StyleSkinMenuItem(_skinItems[i], sid, header);
             }
-            if (_luoFormItem != null)
-            {
-                _luoFormItem.Visibility = _skin == "luo" ? Visibility.Visible : Visibility.Collapsed;
-                _luoFormItem.Header = "切换形态（当前：" + (_luoHuman ? "人形态" : "猫形态") + "）";
-            }
             if (_luoActionMenu != null)
             {
                 _luoActionMenu.Visibility = _skin == "luo" ? Visibility.Visible : Visibility.Collapsed;
-                if (_luoMenuSpecial != null) _luoMenuSpecial.Header = _luoHuman ? "伸个懒腰" : "玩毛线球";
-                if (_luoMenuYawn != null) _luoMenuYawn.Visibility = _luoHuman ? Visibility.Visible : Visibility.Collapsed;
-                if (_luoMenuPlay != null) _luoMenuPlay.Header = _luoHuman ? "开心扭一扭" : "蹭蹭撒娇";
             }
             for (int i = 0; i < _sleepItems.Count; i++) _sleepItems[i].IsChecked = _sleepVals[i] == _sleepIdleSec;
             for (int i = 0; i < _chatItems.Count; i++) _chatItems[i].IsChecked = i == _chatLevel;
@@ -10998,12 +10970,11 @@ namespace DeskCat
             }
         }
 
-        private static readonly string[] LuoCatActions = { "scratch", "stand", "hop", "toy", "peek", "wiggle" };
-        private static readonly string[] LuoHumanActions = { "scratch", "stand", "hop", "stretch", "yawn", "peek", "dance" };
+        private static readonly string[] LuoHumanActions = { "wave", "stretch", "scratch" };
 
         private bool IsLuoActionForCurrentForm(string act)
         {
-            return Array.IndexOf(_luoHuman ? LuoHumanActions : LuoCatActions, act) >= 0;
+            return Array.IndexOf(LuoHumanActions, act) >= 0;
         }
 
         private string LuoHopPoseKey(double ht)
@@ -11042,36 +11013,25 @@ namespace DeskCat
         {
             int cpFrames = LuoClipFrameCount(act);
             if (cpFrames > 0) return cpFrames / 24.0;
-            switch (act)
-            {
-                case "scratch": return 2.7;
-                case "stand": return _luoHuman ? 2.4 : 2.3;
-                case "hop": return _luoHuman ? 1.88 : 1.72;
-                case "toy": return 3.4;
-                case "stretch": return 3.1;
-                case "yawn": return 3.1;
-                case "peek": return 2.4;
-                case "wiggle": return 2.2;
-                case "dance": return 2.4;
-                default: return 2.4;
-            }
+            return 2.4;
         }
 
         private void StartLuoAction(string act, bool fromUser)
         {
-            if (!IsLuoActionForCurrentForm(act)) return;
+            // 只允许真正逐帧动画动作；没有动画帧的动作一律不启动，避免落回静态图动作。
+            if (!IsLuoActionForCurrentForm(act) || LuoClipFrameCount(act) <= 0) return;
             _luoAction = act;
             _luoLastAction = act;
             _luoActionStart = _now;
             _luoActionDur = LuoActionDuration(act);
             _luoActionSide = _v3QiyuCursorX >= 0 ? 1 : -1;
             _luoNextAction = _now + _luoActionDur + 3.8 + _rnd.NextDouble() * 5.0;
-            if (fromUser) Log("罗小黑互动动作: " + act + " (" + (_luoHuman ? "human" : "cat") + ")");
+            if (fromUser) Log("罗小黑互动动作: " + act + " (human)");
         }
 
         private void StartRandomLuoAction()
         {
-            string[] pool = _luoHuman ? LuoHumanActions : LuoCatActions;
+            string[] pool = LuoHumanActions;
             int idx = _rnd.Next(pool.Length);
             if (pool.Length > 1 && String.Equals(pool[idx], _luoLastAction, StringComparison.Ordinal))
                 idx = (idx + 1 + _rnd.Next(pool.Length - 1)) % pool.Length;
@@ -11081,24 +11041,10 @@ namespace DeskCat
         private void TriggerLuoAction(string act)
         {
             if (_skin != "luo") return;
-            if (act == "special") act = _luoHuman ? "stretch" : "toy";
-            else if (act == "play") act = _luoHuman ? "dance" : "wiggle";
+            if (act == "special") act = "stretch";
+            else if (act == "play") act = "wave";
             if (!IsLuoActionForCurrentForm(act)) return;
-            // 睡眠/打字/握鼠时点菜单动作：先取消动作，让 UpdateQiyuFrame 平滑切回当前状态，不硬打断键盘和鼠标。
             StartLuoAction(act, true);
-        }
-
-        private void ToggleLuoForm()
-        {
-            if (_skin != "luo") return;
-            _luoHuman = !_luoHuman;
-            SaveSettings();
-            _v3BuiltSkin = "";
-            _v3HeadSources.Clear();
-            ApplySkin("luo", false);
-            SyncMenuChecks();
-            ShowBubble(_luoHuman ? "罗小黑 · 人形态！" : "罗小黑 · 猫形态！", 1.8);
-            Log("罗小黑切换形态 -> " + (_luoHuman ? "human" : "cat"));
         }
 
         private void FinishGrab(int clickCount)
@@ -11135,11 +11081,6 @@ namespace DeskCat
             }
             if (clickCount == 2 && !_dragged)
             {
-                if (_skin == "luo")
-                {
-                    ToggleLuoForm();
-                    return;
-                }
                 if (InForehead(_lastDownPos))
                 {
                     AutoPet();
@@ -14621,7 +14562,7 @@ namespace DeskCat
                             case "wlon": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out dv)) _wLon = dv; break;
                             case "pets": int pv; if (int.TryParse(v, out pv)) _petCount = pv; break;
                             case "skin": if (v.Length > 0) _skin = v; break;
-                            case "luoform": _luoHuman = v == "human" || v == "1"; break;
+                            case "luoform": _luoHuman = true; break;
                             case "sleep": int slv; if (int.TryParse(v, out slv)) _sleepIdleSec = Math.Max(0, slv); break;
                             case "chat": int clv; if (int.TryParse(v, out clv)) _chatLevel = Math.Max(0, Math.Min(3, clv)); break;
                             case "irritsec": int irv; if (int.TryParse(v, out irv)) _irritSec = Math.Max(0, irv); break;
@@ -14694,7 +14635,7 @@ namespace DeskCat
                 sb.Append(";wlon=" + (double.IsNaN(_wLon) ? "" : _wLon.ToString("0.####", CultureInfo.InvariantCulture)));
                 sb.Append(";pets=" + _petCount);
                 sb.Append(";skin=" + _skin);
-                sb.Append(";luoform=" + (_luoHuman ? "human" : "cat"));
+                sb.Append(";luoform=human");
                 sb.Append(";sleep=" + _sleepIdleSec);
                 sb.Append(";chat=" + _chatLevel);
                 sb.Append(";irritsec=" + _irritSec);
